@@ -841,3 +841,29 @@ summary {
     }
   }
 }
+.rule-list {
+  overflow-wrap: anywhere;
+}
+.rule-level {
+  display: block;
+  width: fit-content;
+  padding: 0.18rem 0.55rem;
+  border-radius: 1rem;
+  font-size: 0.8rem;
+  background: #e4f4ed;
+  color: #09594c;
+  margin-bottom: 0.4rem;
+}
+.rule-level[data-level="Monitor"] {
+  background: #e5eef6;
+  color: #254d69;
+}
+.rule-level[data-level="Needs review"] {
+  background: #fff0cc;
+  color: #744309;
+}
+.rule-level[data-level="Broken"],
+.btn.danger-rule {
+  background: #ffe7e2;
+  color: #89291d;
+}

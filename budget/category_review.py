@@ -12,14 +12,18 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 
 from . import category_rules as rules
+from .exceptions import advise
 from .log import log
 from .patterns import digest
 from .receipt import today
+from .rule_health import LEVELS, inspect_rules
 from .statement_merchants import compatible, merchant_key
 
 
 class Confirmation(BaseModel, extra="forbid"):
-    confirm: Literal["create-in-actual", "update-in-actual"]
+    confirm: Literal[
+        "create-in-actual", "update-in-actual", "remove-in-actual", "keep", "explain"
+    ]
     token: str = Field(pattern="^[0-9a-f]{64}$")
     expires: int = Field(strict=True)
 
@@ -98,29 +102,6 @@ def shape(payee, account, inflow, category):
         ],
         actions=[dict(op="set", field="category", value=category)],
     )
-
-
-def health(refs, ledger):
-    notices = []
-    for r in rules.active(refs):
-        for c in r.get("conditions") or []:
-            value = c.get("value")
-            if (
-                c.get("field") != "imported_payee"
-                or c.get("op") != "contains"
-                or not isinstance(value, str)
-                or not value.strip()
-                or value == value.strip()
-            ):
-                continue
-            names = [(x.get("imported_payee") or "").lower() for x in ledger]
-            before = sum(value.lower() in n for n in names)
-            after = sum(value.lower().strip() in n for n in names)
-            if after > before:
-                notices.append(
-                    f"Extra spaces around “{value.strip()}” match {before} imported names. Trimming would match {after}. Check the full rule in Actual."
-                )
-    return notices
 
 
 def replacement(refs, scope, rows, corrected, cats):
@@ -220,11 +201,48 @@ def analyze(s, session, expires):
     items = []
     actions = {}
     total = covered = missing = 0
-    issues = health(refs, ledger)
+    health = []
+    issues = []
     seen = set()
     rules_digest = digest(
         json.dumps(sorted(json.dumps(r, sort_keys=True) for r in rules.active(refs)))
     )
+
+    def authorize(operation, evidence, payload):
+        material = json.dumps(
+            [session, expires, rules_digest, operation, evidence], sort_keys=True
+        )
+        token = hmac.digest(
+            s.key, b"category-rule/" + material.encode(), "sha256"
+        ).hex()
+        actions[token] = (operation, payload)
+        return token
+
+    for view, meta in inspect_rules(s.store, refs, ledger, corrected, end):
+        health.append(view)
+        if view["status"] == "Healthy" or view["kept"]:
+            continue
+        issues.append(view["title"])
+        if session:
+            evidence_material = [view.copy(), meta]
+            view["keep"] = authorize(
+                "keep", evidence_material, (meta["key"], meta["signature"])
+            )
+            if meta["removable"]:
+                view["remove"] = authorize(
+                    "remove-in-actual", evidence_material, view["id"]
+                )
+            if view["compared"] > view["agreed"]:
+                facts = dict(
+                    kind="rule preview vs current ledger, execution unknown",
+                    compared=view["compared"],
+                    agree=view["agreed"],
+                    category_changes=view["edits"],
+                    distinct_outcomes=len(view["outcomes"]),
+                    options=["monitor", "review conditions", "review target"],
+                )
+                view["explain"] = authorize("explain", evidence_material, facts)
+    health.sort(key=lambda v: (v["kept"], -LEVELS.index(v["status"]), v["title"]))
     for (pid, aid, inflow), rows in groups.items():
         rows.sort(key=lambda x: (x["date"], x["id"]), reverse=True)
         seen.add(pid)
@@ -246,10 +264,6 @@ def analyze(s, session, expires):
             for x, p in hits
             if x.get("category") in cats and x["category"] != p.category
         )
-        if differences:
-            issues.append(
-                f"{names[pid]} · {accounts[aid]} · {'Inflow' if inflow else 'Outflow'} — {differences} categorized entries differ from the current rule preview."
-            )
         if len(rows) < 3 and len(distribution) <= 1:
             continue
         cat, n = distribution.most_common(1)[0]
@@ -316,22 +330,11 @@ def analyze(s, session, expires):
             item.update(reason="Check overlapping rules", previous=None)
             change = None
         if change and session:
-            material = json.dumps(
-                [
-                    session,
-                    expires,
-                    change,
-                    item,
-                    [x["id"] for x in rows],
-                    rules_digest,
-                ],
-                sort_keys=True,
+            item["token"] = authorize(
+                "update-in-actual" if "id" in change else "create-in-actual",
+                [change, item, [x["id"] for x in rows]],
+                change,
             )
-            token = hmac.digest(
-                s.key, b"category-rule/" + material.encode(), "sha256"
-            ).hex()
-            actions[token] = change
-            item["token"] = token
         items.append(item)
     aliases = []
     keys = sorted(
@@ -349,6 +352,7 @@ def analyze(s, session, expires):
         expires=expires,
         items=items,
         issues=issues,
+        health=health,
         aliases=aliases,
         total=total,
         covered=covered,
@@ -372,13 +376,23 @@ def mount(router, s, cookie):
             if not time.time() < body.expires <= time.time() + 900:
                 raise HTTPException(409, "Preview expired. Refresh the evidence.")
             _, actions = analyze(s, request.cookies[cookie], body.expires)
-            rule = actions.get(body.token)
-            if not rule or body.expires <= time.time():
+            action = actions.get(body.token)
+            if not action or body.expires <= time.time():
                 raise HTTPException(
                     409, "The rule or its evidence changed. Refresh before approving."
                 )
-            if ("id" in rule) != (body.confirm == "update-in-actual"):
+            operation, rule = action
+            if operation != body.confirm:
                 raise HTTPException(409, "Confirm the displayed action.")
+            if operation == "keep":
+                key, signature = rule
+                s.store.run(
+                    "update tally_rule_watch set kept=?,until_day=? where key=?",
+                    (signature, today().toordinal() + 90, key),
+                )
+                return {"ok": True}
+            if operation == "explain":
+                return {"advice": advise(s, rule)}
             s.store.run(
                 "delete from tally_rule_confirmation where expires<=unixepoch()"
             )
@@ -390,11 +404,14 @@ def mount(router, s, cookie):
                     409, "Already submitted. Check Actual before trying again."
                 )
             try:
-                s.api.save_category_rule(rule)
+                if operation == "remove-in-actual":
+                    s.api.remove_category_rule(rule)
+                else:
+                    s.api.save_category_rule(rule)
             except Exception as exc:
                 log("native_rule_unconfirmed", error=type(exc).__name__)
                 raise HTTPException(
-                    502, "Could not confirm the save. Check Actual before retrying."
+                    502, "Could not confirm the change. Check Actual before retrying."
                 ) from exc
             log("native_category_rule_saved", action=body.confirm)
             return {"ok": True}

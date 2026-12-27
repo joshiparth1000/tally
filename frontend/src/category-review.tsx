@@ -1,3 +1,4 @@
+import { HealthList, type RuleHealth } from "./rule-health";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
@@ -19,7 +20,7 @@ type Report = {
   enabled: boolean | null;
   expires: number;
   items: Candidate[];
-  issues: string[];
+  health: RuleHealth[];
   aliases: string[][];
   total: number;
   covered: number;
@@ -219,18 +220,7 @@ export function CategoryReview() {
                   />
                 ))}
               </details>
-              <details>
-                <summary>Rule health · {r.issues.length}</summary>
-                {r.issues.map((s, i) => (
-                  <p className="candidate" key={i}>
-                    {s}
-                  </p>
-                ))}
-                <p>
-                  Check exceptions in Actual → Settings → Rules. Differences may
-                  reflect intentional edits.
-                </p>
-              </details>
+              <HealthList rules={r.health} path={path} expires={r.expires} />
               <details>
                 <summary>Mixed or limited history · {other.length}</summary>
                 {other.map((item, i) => (

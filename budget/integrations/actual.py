@@ -95,3 +95,18 @@ class Actual(Transport):
         )
         if response.get("error") or not response.get("data"):
             raise ValueError("Rule save unconfirmed")
+
+    def remove_category_rule(self, rule_id):
+        response = self.request(
+            "DELETE",
+            self.base + "/rules/" + segment(rule_id),
+            headers={
+                self.env.get("ACTUAL_HEADER", "X-API-KEY"): self.env["ACTUAL_KEY"]
+            },
+        )
+        if (
+            response.get("error")
+            or response.get("message") != "Rule deleted"
+            or any(r.get("id") == rule_id for r in self.actual("/rules"))
+        ):
+            raise ValueError("Rule removal unconfirmed")

@@ -17,6 +17,7 @@ from test_category_review import sample
 from test_processor import TX, build
 
 from budget.access import issue
+from budget.category_review import shape
 from budget.receipt import today
 from budget.web import create
 
@@ -307,6 +308,19 @@ def run(engine):
             page.get_by_role("button", name="Review rule", exact=True).click()
             page.get_by_role("button", name="Create rule in Actual", exact=True).click()
             page.wait_for_selector("text=Rule saved in Actual")
+            assert len(saved) == 1
+            refs["rules"] = [
+                dict(shape("p", "a", False, "c"), id=i) for i in ("first", "second")
+            ]
+            s.api.remove_category_rule = saved.append
+            page.reload()
+            page.locator("summary", has_text="Rule health").click()
+            page.locator(".rule-list .candidate summary").evaluate_all(
+                "(els)=>els.forEach(el=>el.click())"
+            )
+            page.get_by_text("Review removal", exact=True).click()
+            check(".danger-rule", "remove-rule")
+            page.locator(".confirm-rule").get_by_text("Cancel").click()
             assert len(saved) == 1
             s.api.existing = []
             s.api.references = original

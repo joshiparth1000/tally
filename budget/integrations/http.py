@@ -28,6 +28,8 @@ def operation_name(url, method):
         return "oauth.refresh"
     if url.endswith("/chat/completions"):
         return "model.extract"
+    if "/rules/" in url and method == "DELETE":
+        return "actual.remove_rule"
     if "/rules/" in url and method == "PATCH":
         return "actual.update_rule"
     if method == "PATCH":

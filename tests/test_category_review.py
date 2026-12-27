@@ -248,3 +248,120 @@ def test_ambiguous_save_not_retried(client):  # noqa: F811
     assert c.post(PATH, json=action).status_code == 502
     assert c.post(PATH, json=action).status_code == 409
     assert s.api.save_category_rule.call_count == 1
+
+
+def test_rule_removal_confirmation(client):  # noqa: F811
+    s, c = client
+    refs, rows = configure(client)
+    refs["rules"] = [dict(cr.shape("p", "a", False, "c"), id=i) for i in ["r1", "r2"]]
+    s.api.remove_category_rule = Mock()
+    cr.daily(s)
+    report = c.get(PATH).json()
+    [item] = [r for r in report["health"] if r.get("remove")]
+    body = dict(
+        token=item["remove"], confirm="remove-in-actual", expires=report["expires"]
+    )
+    for changes in [
+        dict(expires=0),
+        dict(confirm="create-in-actual"),
+        dict(token=item["keep"]),
+    ]:
+        assert c.post(PATH, json=dict(body, **changes)).status_code == 409
+    rows[0]["category"] = "d"
+    assert c.post(PATH, json=body).status_code == 409
+    rows[0]["category"] = "c"
+    refs["rules"][0]["actions"][0]["value"] = "d"
+    assert c.post(PATH, json=body).status_code == 409
+    assert all(
+        "remove" not in r and "Conflicting" in str(r["reasons"])
+        for r in c.get(PATH).json()["health"]
+    )
+    refs["rules"][0]["actions"][0]["value"] = "c"
+    s.api.remove_category_rule.assert_not_called()
+    assert c.post(PATH, json=body).is_success
+    assert c.post(PATH, json=body).status_code == 409
+    s.api.remove_category_rule.assert_called_once_with(item["id"])
+    s.api.save_category_rule.assert_not_called()
+
+
+def test_usage_window(client):  # noqa: F811
+    s, c = client
+    refs, rows = configure(client)
+    rule = dict(cr.shape("p", "a", True, "c"), id="test")
+    refs["rules"] = [rule]
+
+    def get():
+        return c.get(PATH).json()["health"][0]
+
+    assert get()["days"] == 0
+    for days, status in [(90, "Monitor"), (180, "Needs review"), (365, "Needs review")]:
+        s.store.run("update tally_rule_watch set first_day=last_day-?", (days,))
+        view = get()
+        assert view["status"] == status and ("remove" in view) == (days == 365)
+    rows.append(dict(rows[0], amount=200, is_parent=True, id="split"))
+    assert "remove" not in get()
+    rows.pop()
+    rows[0]["amount"] = 200
+    assert get()["status"] == "Healthy" and "remove" not in get()
+    rule["actions"][0]["value"] = "missing"
+    assert get()["status"] == "Broken" and get()["days"] == 0
+    rule["actions"].append(dict(op="set", field="notes", value="test"))
+    assert get()["count"] is None and "remove" not in get()
+
+
+def test_keep_and_explain(client):  # noqa: F811
+    s, c = client
+    refs, rows = configure(client)
+    refs["rules"] = [dict(cr.shape("p", "a", False, "d"), id="test")]
+    s.api.explain_exception = Mock(
+        return_value=dict(
+            action="monitor",
+            confidence="low",
+            explanation="Possible override.",
+            reason="Review more evidence.",
+        )
+    )
+    report = c.get(PATH).json()
+    [r] = report["health"]
+    assert r["compared"] == 5 and not r["agreed"]
+    s.api.explain_exception.assert_not_called()
+    for op in ["explain", "keep"]:
+        res = c.post(
+            PATH, json=dict(confirm=op, token=r[op], expires=report["expires"])
+        )
+        assert res.is_success
+        if op == "explain":
+            assert res.json()["advice"]["action"] == "monitor"
+            assert "Shop" not in str(s.api.explain_exception.call_args)
+    assert c.get(PATH).json()["health"][0]["kept"]
+    rows[0]["category"] = rows[1]["category"] = "d"
+    assert not c.get(PATH).json()["health"][0]["kept"]
+    s.api.save_category_rule.assert_not_called()
+
+
+def test_bridge_removal():
+    import httpx
+    import pytest
+
+    from budget.clients import Clients
+
+    calls = []
+
+    def respond(request):
+        calls.append((request.method, request.url.path))
+        return httpx.Response(
+            200,
+            json={"message": "Rule deleted"}
+            if request.method == "DELETE"
+            else {"data": []},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as h:
+        a = Clients(dict(BUDGET_ID="x", ACTUAL_KEY="test", MODE="dry-run"), h)
+        with pytest.raises(PermissionError):
+            a.actual("/rules/test", "DELETE")
+        a.remove_category_rule("test")
+        assert calls == [
+            ("DELETE", "/v1/budgets/x/rules/test"),
+            ("GET", "/v1/budgets/x/rules"),
+        ]

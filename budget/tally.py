@@ -31,6 +31,7 @@ DAY = 86400
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tally_session(id TEXT PRIMARY KEY, expires INTEGER, idle INTEGER, persist INTEGER);
 CREATE TABLE IF NOT EXISTS tally_category_scan(id INTEGER PRIMARY KEY, stamp INTEGER, updates INTEGER, issues INTEGER);
+CREATE TABLE IF NOT EXISTS tally_rule_watch(key TEXT PRIMARY KEY, first_day INTEGER, last_day INTEGER, kept TEXT, until_day INTEGER);
 CREATE TABLE IF NOT EXISTS tally_rule_confirmation(token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tally_failure(stamp INTEGER);
 CREATE TABLE IF NOT EXISTS refund_link(credit TEXT PRIMARY KEY, purchase TEXT NOT NULL, account TEXT NOT NULL);
