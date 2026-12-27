@@ -1,0 +1,177 @@
+"""Exercise the built Tally frontend over HTTPS with fake banking data."""
+
+import os
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import uvicorn
+from fastapi.responses import FileResponse
+from playwright.sync_api import sync_playwright
+from starlette.staticfiles import StaticFiles
+from test_processor import TX, build
+
+from budget.access import issue
+from budget.web import create
+
+
+def run(engine):
+    with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
+        d = Path(folder)
+        s = build(d, False, [dict(TX, requires_review=True)])
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        origin = f"https://127.0.0.1:{sock.getsockname()[1]}"
+        s.api.env = dict(
+            s.api.env,
+            TALLY_PASSWORD="testing",
+            RECEIPT_MODE="dry-run",
+            PUBLIC_URL=origin,
+        )
+        app = create(s)
+
+        @app.middleware("http")
+        async def frontend(request, call_next):
+            if request.method == "GET" and request.url.path in (
+                "/",
+                "/login",
+                "/activity",
+                "/inbox",
+                "/receipts",
+                "/review",
+                "/reconcile",
+                "/tally.svg",
+            ):
+                return FileResponse(
+                    "frontend/dist/"
+                    + (
+                        "tally.svg"
+                        if request.url.path == "/tally.svg"
+                        else "index.html"
+                    )
+                )
+            return await call_next(request)
+
+        app.mount("/assets", StaticFiles(directory="frontend/dist/assets"))
+        subprocess.run(
+            [
+                "openssl",
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-keyout",
+                "k",
+                "-out",
+                "c",
+                "-subj",
+                "/CN=localhost",
+                "-days",
+                "1",
+            ],
+            check=True,
+            cwd=d,
+            stderr=subprocess.DEVNULL,
+        )
+        server = uvicorn.Server(
+            uvicorn.Config(
+                app,
+                ssl_keyfile=str(d / "k"),
+                ssl_certfile=str(d / "c"),
+                access_log=False,
+                log_level="error",
+            )
+        )
+        thread = threading.Thread(
+            target=server.run, kwargs={"sockets": [sock]}, daemon=True
+        )
+        thread.start()
+        until = time.monotonic() + 10
+        while not server.started:
+            assert time.monotonic() < until
+            time.sleep(0.05)
+        browser = getattr(pw, engine).launch(
+            executable_path=os.getenv(
+                "CHROME_PATH" if engine == "chromium" else "WEBKIT_PATH"
+            )
+        )
+        page = browser.new_page(
+            viewport={"width": 390, "height": 844},
+            ignore_https_errors=True,
+            is_mobile=True,
+            has_touch=True,
+        )
+        page.set_default_timeout(7000)
+        errors = []
+        page.on("pageerror", errors.append)
+
+        def check(selector, name):
+            page.wait_for_selector(selector)
+            for width in (390, 320, 820, 1280):
+                page.set_viewport_size({"width": width, "height": 844})
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth<=innerWidth"
+                ), (name, width)
+                if width == 390 and os.environ.get("TALLY_SCREENSHOTS"):
+                    page.screenshot(path=f"/tmp/tally-{name}.png")
+
+        try:
+            page.goto(origin)
+            check("[name=password]", "login")
+            page.fill("[name=password]", "testing")
+            page.click("button.solid")
+            check(".hero", "home")
+            page.goto(origin + "/activity")
+            check(".rowlink", "activity")
+            page.click(".rowlink")
+            page.wait_for_selector(".timeline strong")
+            page.goto(origin + "/reconcile")
+            check("select[name=account]", "reconcile")
+            page.select_option("select[name=account]", "a")
+            page.set_input_files(
+                "[name=files]",
+                {
+                    "name": "statement.csv",
+                    "mimeType": "text/csv",
+                    "buffer": b"Date,Amount,Description\n2026-12-04,-10.50,Test store\n",
+                },
+            )
+            page.click("#content button.primary")
+            check("#projection", "comparison")
+            page.goto(origin + "/receipts")
+            check("#workspace", "receipt")
+            page.goto(origin + "/inbox")
+            check("article", "inbox")
+            page.get_by_text("Edit", exact=True).first.click()
+            check("input[name=merchant]", "edit")
+            page.goto(origin + "/inbox")
+            page.get_by_text("Approve", exact=True).first.click()
+            page.wait_for_selector(".success")
+            assert not s.store.pending(1)
+            page.click(".profile")
+            page.get_by_text("Sign out", exact=True).click()
+            page.wait_for_selector("[name=password]")
+            s.store.run("update access set created=0")
+            page.goto(origin + "/review#" + issue(s.store, "upload"))
+            check("select[name=account]", "email")
+            assert "#" not in page.url
+            page.goto(origin + "/inbox")
+            page.wait_for_selector("[name=password]")
+            assert not errors, errors
+            print(engine, "Tally browser checks passed")
+        except Exception:
+            print(errors, page.locator("body").inner_text()[:440])
+            raise
+        finally:
+            browser.close()
+            server.should_exit = True
+            thread.join(5)
+
+
+if __name__ == "__main__":
+    for name in ("chromium", "webkit"):
+        run(name)

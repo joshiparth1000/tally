@@ -74,8 +74,7 @@ async function send(path, body, opening = false, submitter = null) {
     content.replaceChildren(...result.childNodes);
     updateCount();
     document.title =
-      (content.querySelector("h1,h2")?.textContent || "Review") +
-      " · Actual Budget";
+      (content.querySelector("h1,h2")?.textContent || "Review") + " · Tally";
     content.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   } catch {
@@ -238,15 +237,25 @@ content.addEventListener("submit", (event) => {
   );
 });
 if (content.querySelector("#opening")) {
-  const token = location.hash.slice(1);
-  history.replaceState(null, "", "/review");
-  if (token) send("/review", new URLSearchParams({ token }), true);
+  const host = document.getElementById("workspace-root");
+  const token = host?.dataset.grant || location.hash.slice(1);
+  if (host) delete host.dataset.grant;
+  if (!host) history.replaceState(null, "", "/review");
+  if (token)
+    send(
+      host ? "/api/v1/review/open" : "/review",
+      new URLSearchParams({ token }),
+      true,
+    );
   else
     content.textContent =
       "Open the latest link from your review email. This page can’t reopen a private session.";
 }
 // Email apps sometimes reuse an open /review tab for a different link.
-if (location.pathname === "/review") {
+if (
+  location.pathname === "/review" &&
+  !document.getElementById("workspace-root")
+) {
   addEventListener("hashchange", () => {
     if (location.hash) location.reload();
   });

@@ -23,7 +23,11 @@ class Reviews:
         self.env = api.env
 
     def message_id(self, identifier):
-        domain = self.env["PUBLIC_URL"].split("/")[2].split(":")[0]
+        domain = (
+            self.env.get("MESSAGE_ID_ORIGIN", self.env["PUBLIC_URL"])
+            .split("/")[2]
+            .split(":")[0]
+        )
         mid = (
             hashlib.sha256((str(self.live) + identifier).encode()).hexdigest()
             + "@"

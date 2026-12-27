@@ -758,29 +758,32 @@ class Store:
             ):
                 return False
             item = current["item"]
-            t = json.loads(current["payload"])
-            scope = t.get("scope")
-            if action == "remember" and (
-                not scope
-                or not t.get("remember")
-                or db.execute(
-                    "select 1 from item where json_extract(payload,'$.scope')=? and decision='ignored' and decided>?",
-                    (scope, now - 180 * 86400),
-                ).fetchone()
-            ):
-                return False
-            db.execute(
-                "insert into audit(item,stamp,event) values(?,?,?)", (item, now, action)
-            )
-            if action == "remember":
-                db.execute(
-                    "insert or replace into remember_request values(?,?)", (item, scope)
-                )
-                action = "approved"
-            row = self.record_decision(db, item, action, now)
+            row = self.apply_choice(db, item, current["payload"], action, now)
         if row:
             log("decision_recorded", decision=action, **identity(row))
         return bool(row)
+
+    def apply_choice(self, db, item, payload, action, now):
+        t = json.loads(payload)
+        scope = t.get("scope")
+        if action == "remember" and (
+            not scope
+            or not t.get("remember")
+            or db.execute(
+                "select 1 from item where json_extract(payload,'$.scope')=? and decision='ignored' and decided>?",
+                (scope, now - 180 * 86400),
+            ).fetchone()
+        ):
+            return False
+        db.execute(
+            "insert into audit(item,stamp,event) values(?,?,?)", (item, now, action)
+        )
+        if action == "remember":
+            db.execute(
+                "insert or replace into remember_request values(?,?)", (item, scope)
+            )
+            action = "approved"
+        return self.record_decision(db, item, action, now)
 
 
 def sign(key, nonce, action):

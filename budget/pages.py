@@ -10,6 +10,7 @@ SCRIPT = (UI / "review.js").read_text()
 
 
 FORM_PATHS = (
+    "/api/v1/review/open",
     "/review",
     "/review/submit",
     "/reconcile",
@@ -37,9 +38,9 @@ def page(request, live, content, status=200):
     return HTMLResponse(
         f"""<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · Actual Budget</title><style nonce="{nonce}">{CSS}</style></head>
+<title>{title} · Tally</title><style nonce="{nonce}">{CSS}</style></head>
 <body><main><header><span><svg width="24" height="28" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-<path d="M3 25V3h18v22l-4-3-5 3-5-3zM7 8h10M7 13h10M7 18h5"/></svg>Actual Budget</span>
+<path d="M3 25V3h18v22l-4-3-5 3-5-3zM7 8h10M7 13h10M7 18h5"/></svg>Tally</span>
 {"" if live else "<small>Dry run</small>"}</header>
 <div id="feedback" role="alert" tabindex="-1" hidden></div>
 <div id="content" tabindex="-1">{content}</div></main>{script}</body></html>""",

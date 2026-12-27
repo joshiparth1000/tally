@@ -49,17 +49,22 @@ const status = (text) => {
 };
 $("status").onclick = () => status("");
 async function request(op, data = {}) {
-  const response = await fetch("/receipts/" + op, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Receipt-Session": session,
+  const response = await fetch(
+    (document.getElementById("workspace-root")
+      ? "/api/v1/receipts/"
+      : "/receipts/") + op,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Receipt-Session": session,
+      },
+      body: JSON.stringify(data),
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
     },
-    body: JSON.stringify(data),
-    credentials: "omit",
-    cache: "no-store",
-    redirect: "error",
-  });
+  );
   const result = await response.json();
   if (response.status === 410) {
     end("Session expired. Request another link.");
@@ -882,7 +887,9 @@ $("approve").onclick = () =>
     });
     end("Simulation saved. Your budget is unchanged.");
   }, "Verifying transaction…");
-const token = location.hash.slice(1);
+const host = document.getElementById("workspace-root");
+const token = host?.dataset.grant || location.hash.slice(1);
+if (host) delete host.dataset.grant;
 history.replaceState(null, "", "/receipts");
 const message = sessionStorage.getItem("receiptStatus");
 sessionStorage.removeItem("receiptStatus");

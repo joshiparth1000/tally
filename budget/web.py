@@ -11,8 +11,9 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from . import actions, pages, receipt_web
+from . import actions, pages, receipt_web, tally
 from .access import mount
+from .config import review_origins
 from .metrics import metrics
 
 
@@ -79,11 +80,26 @@ def create(service, lifespan=None, wake=None, cleanup=None):
             re.IGNORECASE,
         ):
             return HTMLResponse("", 403)
+        legacy = service.api.env.get("LEGACY_REVIEW_URL")
+        if (
+            legacy
+            and request.method == "GET"
+            and "https://" + request.headers.get("host", "") == legacy
+            and request.url.path
+            in ("/review", "/receipts", "/reconcile", "/access", "/upload")
+        ):
+            path = {"/upload": "/reconcile", "/access": "/review"}.get(
+                request.url.path, request.url.path
+            )
+            return RedirectResponse(
+                service.api.env["PUBLIC_URL"].rstrip("/") + path,
+                headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+            )
         nonce = secrets.token_urlsafe(22)
         request.state.nonce = nonce
         if request.method == "POST" and request.headers.get("origin") not in (
             None,
-            service.api.env["PUBLIC_URL"].rstrip("/"),
+            *review_origins(service.api.env),
             "https://budget.pajos.us",
         ):
             response = pages.page(request, service.live, "Invalid origin", 403)
@@ -214,6 +230,7 @@ def create(service, lifespan=None, wake=None, cleanup=None):
 
     if service.api.env.get("SCHEDULER_ENABLED", "true") == "true":
         mount(app, service, wake)
+        tally.mount(app, service, wake)
         if service.api.env.get("RECEIPT_MODE") == "dry-run":
             receipt_web.mount(app, service, cleanup)
     return app

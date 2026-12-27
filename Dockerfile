@@ -1,10 +1,10 @@
-FROM node:24-alpine AS assets
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS assets
 WORKDIR /ui
 COPY budget/receipt_ui/package*.json ./
 RUN npm ci --omit=optional --ignore-scripts --no-audit --no-fund
 
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
-LABEL org.opencontainers.image.source="https://github.com/joshiparth1000/actual-budget-processor"
+LABEL org.opencontainers.image.source="https://github.com/joshiparth1000/tally"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
 COPY pyproject.toml uv.lock ./

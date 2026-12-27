@@ -10,6 +10,7 @@ from threading import Lock
 
 import httpx
 
+from ..config import review_origins
 from ..rules import ZONE
 from .http import GMAIL, Transport, segment
 
@@ -147,13 +148,19 @@ class Gmail(Transport):
     def trash_receipt_link(self, mid, link_hash):
         if self.live or self.env.get("MODE", "dry-run") != "dry-run":
             raise PermissionError("Invalid receipt mode")
-        prefix = self.env["PUBLIC_URL"].rstrip("/") + "/receipts#"
+        prefix = (
+            "(?:"
+            + "|".join(
+                re.escape(url + "/receipts#") for url in review_origins(self.env)
+            )
+            + ")"
+        )
 
         def verified(message):
             if message["subject"] != "[DRY RUN] Review a receipt":
                 return False
             links = re.findall(
-                r'href="' + re.escape(prefix) + r'([A-Za-z0-9_-]{43})"', message["html"]
+                r'href="' + prefix + r'([A-Za-z0-9_-]{43})"', message["html"]
             )
             return (
                 len(links) == 1
@@ -171,13 +178,13 @@ class Gmail(Transport):
             )
         ):
             raise PermissionError("Invalid grouped notice")
-        origin = self.env["PUBLIC_URL"].rstrip("/")
         return self._trash_verified(
             mid,
             lambda message: (
                 message["subject"] == subject
                 and any(
                     f'href="{origin}/{path}#{token}"' in message["html"]
+                    for origin in review_origins(self.env)
                     for path in ("review", "access")
                 )
             ),

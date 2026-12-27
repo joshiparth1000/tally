@@ -1,8 +1,8 @@
-name: Test and publish processor
+name: Test and publish Tally
 on:
   push:
     branches: [main]
-    paths: ['budget/**', 'tests/**', 'tools/**', 'Dockerfile', '.dockerignore', 'pyproject.toml', 'uv.lock', '.github/workflows/image.yml']
+    paths: ['frontend/**', 'budget/**', 'tests/**', 'tools/**', 'Dockerfile', '.dockerignore', 'pyproject.toml', 'uv.lock', '.github/workflows/image.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -22,6 +22,12 @@ jobs:
           .venv/bin/python -m pytest -q
           .venv/bin/vulture budget tools --min-confidence 75
           node tests/receipt_ui.test.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build frontend
+        working-directory: frontend
+        run: npm ci --ignore-scripts && npm run build
       - name: Check dry-run overlays
         run: |
           set -eo pipefail
@@ -32,7 +38,15 @@ jobs:
         run: |
           uv run --frozen --with playwright playwright install --with-deps chromium webkit
           PYTHONPATH=.:tests uv run --frozen --with playwright python tests/mobile_review.py
+          PYTHONPATH=.:tests uv run --frozen --with playwright python tests/mobile_tally.py
   publish:
+    strategy:
+      matrix:
+        include:
+          - component: backend
+            dockerfile: Dockerfile
+          - component: frontend
+            dockerfile: frontend/Dockerfile
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -46,9 +60,9 @@ jobs:
       - name: Build and push
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IMAGE: ghcr.io/joshiparth1000/actual-budget-processor
+          IMAGE: ghcr.io/joshiparth1000/tally-${{ matrix.component }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:sha-$GITHUB_SHA" -t "$IMAGE:latest" .
+          docker build -f "${{ matrix.dockerfile }}" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:sha-$GITHUB_SHA" -t "$IMAGE:latest" .
           docker push "$IMAGE:sha-$GITHUB_SHA"
           docker push "$IMAGE:latest"

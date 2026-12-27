@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import access, receipt, receipt_vision
+from .config import review_origins
 from .log import log
 from .receipt import require
 
@@ -123,10 +124,11 @@ def mount(app, s, cleanup=None):
             media_type="text/css" if asset.endswith(".css") else "text/javascript",
         )
 
+    @app.post("/api/v1/receipts/{op}")
     @app.post("/receipts/{op}")
     async def command(op: str, request: Request):
         require(
-            request.headers.get("origin") == s.api.env["PUBLIC_URL"].rstrip("/"),
+            request.headers.get("origin") in review_origins(s.api.env),
             "Invalid origin.",
             403,
         )

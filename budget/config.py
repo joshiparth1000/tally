@@ -3,6 +3,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+def review_origins(env):
+    return tuple(
+        dict.fromkeys(
+            env[key].rstrip("/")
+            for key in ("PUBLIC_URL", "LEGACY_REVIEW_URL")
+            if env.get(key)
+        )
+    )
+
+
 def bounded(env, key, default, low, high):
     value = int(env.get(key, default))
     if not low <= value <= high:

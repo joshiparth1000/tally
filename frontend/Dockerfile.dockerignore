@@ -1,0 +1,16 @@
+*
+!frontend/
+frontend/*
+!frontend/src/
+!frontend/public/
+!frontend/*.json
+!frontend/index.html
+!frontend/nginx.conf
+!frontend/vite.config.js
+!budget/
+budget/*
+!budget/receipt_ui/
+budget/receipt_ui/*
+!budget/receipt_ui/*.html
+!budget/receipt_ui/*.js
+!budget/receipt_ui/*.css

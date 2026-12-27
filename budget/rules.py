@@ -133,6 +133,10 @@ def prepare(mail, output, refs):
             c["id"] for c in refs["categories"] if not c.get("hidden")
         }:
             t["category"] = None
+        t["account_label"] = next(
+            (a.get("name") for a in refs["accounts"] if a.get("id") == t["account"]),
+            None,
+        )
         m = norm(t["merchant"])
         payment = m and (
             any(m in p or p in m for p in transfers)

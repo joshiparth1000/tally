@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import forms, rules, statement_merchants, statements
+from .config import review_origins
 from .log import log
 from .models import Transaction
 from .patterns import digest as proposal_digest
@@ -200,11 +201,11 @@ def forget_alias(s, session, value):
 
 def mount(app, s, wake):
     store = s.store
-    origin = s.api.env["PUBLIC_URL"].rstrip("/")
+    origins = review_origins(s.api.env)
 
     def guard(request, limit):
         length = request.headers.get("content-length", "")
-        if request.headers.get("origin") != origin:
+        if request.headers.get("origin") not in origins:
             raise HTTPException(403)
         if not length.isdecimal() or len(length) > 9 or int(length) > limit:
             raise HTTPException(413)
@@ -243,6 +244,7 @@ def mount(app, s, wake):
         return '<section id="opening" role="status"><h2>Opening your review…</h2><noscript>Enable JavaScript and reopen the email link.</noscript></section>'
 
     @app.post("/access", include_in_schema=False, response_class=HTMLResponse)
+    @app.post("/api/v1/review/open", response_class=HTMLResponse)
     @app.post("/review", response_class=HTMLResponse)
     async def exchange(request: Request):
         guard(request, 512)
