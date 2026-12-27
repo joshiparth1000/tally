@@ -37,10 +37,7 @@ class Control(BaseModel):
 
 
 def exceptions(store):
-    return store.run("""select 'Failed extraction' title,count(*) n,'/?health=1' url,'Open the source email and retry extraction.' hint from failed_job having count(*)>0
-    union all select 'Email cleanup failed',count(*),'/activity','Check Gmail authorization before the next automatic retry.' from item where cleanup='failed' having count(*)>0
-    union all select 'Unknown notification format',count(*),'/?health=1','Inspect recent bank alerts and scan for missing mail.' from layout_sample where kind='unknown' and stamp>=unixepoch()-604800 having count(*)>0
-    union all select 'Suspended templates',count(*),'/activity?tab=rules','Validation found differences. Review the affected bank templates.' from pattern where status in ('investigate','disabled') having count(*)>0
+    return store.run("""select 'Email cleanup failed' title,count(*) n,'/?health=1' url,'Check Gmail authorization before the next automatic retry.' hint from item where cleanup='failed' having count(*)>0
     union all select 'Unassigned account',count(*),'/inbox','Edit these pending transactions to select an account.' from item where account is null and state='pending' having count(*)>0
     union all select 'Statement investigation',count(*),'/reconcile?resume=1','Review the unresolved comparison in Reconcile.' from proposal where state='inline' and kind='investigate' having count(*)>0""")
 

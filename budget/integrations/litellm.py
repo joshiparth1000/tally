@@ -200,3 +200,40 @@ Email body:
             ),
         )
         return json.loads(result["choices"][0]["message"]["content"])["merchant"]
+
+    def explain_exception(self, evidence):
+        """Only controlled vocabulary, counts and permitted decisions leave Tally."""
+        payload = {
+            "response_format": {"type": "json_object"},
+            "max_tokens": 300,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "Help a budget owner understand this exception. Only use given facts, distinguish possible causes from facts. Explain likely cause, practical impact and why one permitted action is safest. No commands, links, invented amounts, or claims of a confirmed or missing posting. Keywords are weak signals. If uncertain prefer later for email or monitor for templates. Return JSON with explanation (one short plain English sentence), reason (one sentence), action (one permitted code), confidence (low, medium or high).",
+                },
+                {"role": "user", "content": json.dumps(evidence)},
+            ],
+        }
+        for model in dict.fromkeys(
+            [
+                self.env.get("MODEL", "nemotron-super"),
+                self.env.get("FALLBACK_MODEL", "gemini-flash-lite"),
+            ]
+        ):
+            if not model:
+                continue
+            try:
+                answer = self.request(
+                    "POST",
+                    self.env["LITELLM_URL"].rstrip("/") + "/chat/completions",
+                    headers={"Authorization": "Bearer " + self.env["LITELLM_KEY"]},
+                    json=dict(payload, model=model),
+                    timeout=12,
+                )
+                return json.loads(answer["choices"][0]["message"]["content"])
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code in (401, 403, 429):
+                    raise
+            except (httpx.TransportError, ValueError, KeyError, IndexError, TypeError):
+                continue
+        raise ValueError("Explanation unavailable")

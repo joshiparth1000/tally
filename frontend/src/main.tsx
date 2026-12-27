@@ -1,3 +1,4 @@
+import { Exceptions, exceptionCount, ExceptionHistory } from "./exceptions";
 import { Coverage, Automation } from "./oversight";
 import { Evidence, Health, Merchants, Refunds } from "./insights";
 import {
@@ -285,28 +286,35 @@ function Activity() {
     <>
       <h1>Activity</h1>
       <div className="buttons mb-5">
-        {["Transactions", "Coverage", "Merchants", "Refunds", "Rules"].map(
-          (name) => (
-            <a
-              key={name}
-              className="btn"
-              aria-current={
-                (tab || "transactions") === name.toLowerCase()
-                  ? "page"
-                  : undefined
-              }
-              href={
-                name === "Transactions"
-                  ? "/activity"
-                  : "/activity?tab=" + name.toLowerCase()
-              }
-            >
-              {name}
-            </a>
-          ),
-        )}
+        {[
+          "Transactions",
+          "Coverage",
+          "Merchants",
+          "Refunds",
+          "Rules",
+          "Exceptions",
+        ].map((name) => (
+          <a
+            key={name}
+            className="btn"
+            aria-current={
+              (tab || "transactions") === name.toLowerCase()
+                ? "page"
+                : undefined
+            }
+            href={
+              name === "Transactions"
+                ? "/activity"
+                : "/activity?tab=" + name.toLowerCase()
+            }
+          >
+            {name}
+          </a>
+        ))}
       </div>
-      {tab === "coverage" ? (
+      {tab === "exceptions" ? (
+        <ExceptionHistory />
+      ) : tab === "coverage" ? (
         <Coverage />
       ) : tab === "rules" ? (
         <Automation />
@@ -396,7 +404,7 @@ function Home({ d }: { d: Overview }) {
   const pending = d.items.filter((t) => t.state === "pending").length;
   const failures = d.items.length - pending;
   const tasks = [
-    ["Processing exceptions", failures + d.exceptions.length, "/inbox"],
+    ["Processing exceptions", failures + exceptionCount(d), "/inbox"],
     ["Transactions to review", pending, "/inbox"],
     ["Recurring recommendations", d.schedules.length, "/inbox"],
     ["Statement discrepancies", d.discrepancies, pendingReview],
@@ -575,33 +583,35 @@ function Inbox({ d }: { d: Overview }) {
     <>
       <div className="line">
         <h1>Inbox</h1>
-        <button
-          disabled={
-            save.isPending ||
-            (!d.schedules.length && !d.items.some((t) => t.state === "pending"))
-          }
-          onClick={() => {
-            set({});
-            toggle(!bulk);
-          }}
-        >
-          {bulk ? "Cancel" : "Select actions"}
-        </button>
+        {(d.schedules.length > 0 ||
+          d.items.some((t) => t.state === "pending")) && (
+          <button
+            disabled={
+              save.isPending ||
+              (!d.schedules.length &&
+                !d.items.some((t) => t.state === "pending"))
+            }
+            onClick={() => {
+              set({});
+              toggle(!bulk);
+            }}
+          >
+            {bulk ? "Cancel" : "Select actions"}
+          </button>
+        )}
       </div>
       <p>Review outstanding decisions across your accounts.</p>
-      {d.exceptions.length > 0 && (
-        <section className="panel stack mt-6">
-          <h2>Processing exceptions</h2>
-          {d.exceptions.map((x) => (
-            <div key={x.title}>
-              <a href={x.url}>
-                {x.title} · {x.n}
-              </a>
-              <p>{x.hint}</p>
-            </div>
-          ))}
-        </section>
-      )}
+      <Exceptions />
+      {d.exceptions
+        .filter((x) => x.url)
+        .map((x) => (
+          <section key={x.title} className="panel mt-6">
+            <a href={x.url}>
+              {x.title} · {x.n}
+            </a>
+            <p>{x.hint}</p>
+          </section>
+        ))}
       {save.error && (
         <Notice>
           {save.error.message} <a href="/inbox">Refresh</a>
@@ -612,8 +622,10 @@ function Inbox({ d }: { d: Overview }) {
           <Check /> {save.data.saved} saved
         </div>
       )}
-      {!d.items.length && !d.schedules.length && (
-        <div className="panel mt-6">No pending reviews.</div>
+      {!d.items.length && !d.schedules.length && !exceptionCount(d) && (
+        <div className="panel mt-6">
+          No pending transaction or recurring reviews.
+        </div>
       )}
       {["failed", "pending"].map((state) => {
         const items = d.items.filter((t) => t.state === state);
@@ -763,9 +775,7 @@ function App() {
       </div>
     );
   const d = overview.data;
-  const count = d
-    ? d.items.length + d.schedules.length + d.exceptions.length
-    : 0;
+  const count = d ? d.items.length + d.schedules.length + exceptionCount(d) : 0;
   return (
     <div className={compact ? "shell compact" : "shell"}>
       <div className="sidebar">

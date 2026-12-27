@@ -653,3 +653,35 @@ summary {
 .insight summary {
   overflow-wrap: anywhere;
 }
+.incident h3,
+.incident legend {
+  font-weight: 700;
+  font-size: 1.08rem;
+}
+.incident fieldset {
+  min-width: 0;
+}
+.incident legend {
+  padding-bottom: 12px;
+}
+.incident label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+}
+.incident input[type="radio"] {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  accent-color: var(--green);
+  margin-top: 2px;
+}
+.incident .recommendation {
+  padding: 16px;
+  background: #e7f4ee;
+  border-radius: 14px;
+}
+.incident p {
+  margin-top: 4px;
+}

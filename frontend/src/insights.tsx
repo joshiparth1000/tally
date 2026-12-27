@@ -1,3 +1,4 @@
+import { Exceptions } from "./exceptions";
 import { Compare } from "./oversight";
 import { money, useData } from "./queries";
 import { useState } from "react";
@@ -99,6 +100,7 @@ export function Health() {
     <div className="stack insight">
       <a href="/">← Overview</a>
       <h1>Automation health</h1>
+      <Exceptions health />
       <section className="panel stack">
         <h2>Connections</h2>
         <p>Last Gmail poll · {stamp(data.poll)}</p>

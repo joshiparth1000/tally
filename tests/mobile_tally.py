@@ -220,8 +220,20 @@ def run(engine):
                 "insert into pattern(fingerprint,bank,kind,status,verified,observations,failures) values('sample','bank','purchase','investigate',0,2,1)"
             )
             page.goto(origin + "/inbox")
-            check("text=Suspended templates", "exceptions")
-            page.click("text=Suspended templates")
+            s.api.explain_exception = lambda evidence: dict(
+                explanation="Validation has too little evidence.",
+                reason="Wait for independent confirmation.",
+                action="monitor",
+                confidence="medium",
+            )
+            check("text=Analyze & review", "exceptions")
+            page.click("text=Analyze & review")
+            check("text=AI suggestion", "analysis")
+            page.get_by_role("button", name="Keep learning automatically").click()
+            page.wait_for_selector("text=Monitoring continues")
+            page.goto(origin + "/activity?tab=exceptions")
+            page.wait_for_selector("text=Keep learning automatically")
+            page.goto(origin + "/activity?tab=rules")
             check("text=Bank templates", "rules")
             page.once("dialog", lambda dialog: dialog.accept())
             page.get_by_role("button", name="Pause", exact=True).first.click()

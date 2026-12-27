@@ -138,7 +138,13 @@ In dry run, scan up to 100 matching messages per bank over seven days including 
 
 **Activity → Rules** shows active Actual rule count and links to Actual and local statement mappings. Pause or resume direct template processing, forget remembered approvals and remove category suggestions. Pausing uses normal model extraction and may incur model usage. Resuming cannot override validation. Opting into category learning during correction creates a suggestion for the original account and normalized merchant. Conflicting suggestions are ignored. Suggestions never approve transactions or change Actual rules.
 
-**Inbox** groups failed extractions, cleanup failures, unknown templates, suspended templates, missing account assignments and statement investigations with links to the relevant workflow.
+**Inbox → Analyze & review** explains unknown alerts, failed extraction jobs and suspended templates inline. Templates already processed through the model, including summaries, appear under Advisories and Automation health. Advisories are excluded from the actionable badge. Account edits, cleanup and statement investigation retain their existing workflows.
+
+Opening Inbox never invokes a model. An explicit analysis can use the configured chat model and fallback. Only fixed vocabulary, counts, recognized keywords, status and permitted choices go into the prompt. No raw mail, account IDs, transaction amounts or subject text are sent for advice. Equivalent evidence shares advice for seven days. Errors are cached for five minutes. A 429 stops advice attempts. Suggestions cannot apply decisions, override validation, restart learning or mute alerts. AI confidence is self-reported.
+
+Unknown format samples use hashed message references. Analysis searches up to 500 recent messages from the bank and verifies the format before offering processing. Source references in Actual are checked within seven days of the email. This cannot verify unrelated manual entries. Ignore once dismisses a single case. Hiding a format affects exception reporting only. Use Activity → Exceptions to see the last 30 decisions or restore alerts. Processing and extraction retries are dry-run only and can generate real review email.
+
+Keep learning acknowledges the current evidence and leaves validation active. Recheck recalculates scores using stored evidence. Restart validation sets a new cutoff for future confirmations without deleting historical comparisons. Neither can force activation. Review tomorrow defers the case up to 24 hours. Unrecognized alert samples leave the inbox seven days after discovery or when processed.
 
 ## Transaction troubleshooting
 

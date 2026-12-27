@@ -10,6 +10,15 @@ from .log import context, log, ref
 from .patterns import BANKS, DAY, LABEL, PROPOSAL, USD, digest, identify, learned, parse
 from .rules import norm, shift, verified_source
 
+DIRECT_KINDS = {
+    "purchase",
+    "credit",
+    "payroll",
+    "mobile",
+    "received",
+    "sent",
+    "unknown",
+}
 FIELDS = ("count", "account", "date", "amount_cents", "merchant", "bank_reference")
 THRESHOLD = {
     "credit": 8,
@@ -167,15 +176,7 @@ class Learner:
             or (old["observations"] + 1) % (20 if old["verified"] >= 50 else 5) == 0
         ):
             return
-        if kind not in (
-            "purchase",
-            "credit",
-            "payroll",
-            "mobile",
-            "received",
-            "sent",
-            "unknown",
-        ):
+        if kind not in DIRECT_KINDS:
             return
         if len(rows) != 1:
             return

@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS failed_job(id INTEGER PRIMARY KEY,kind TEXT,target TE
 CREATE TABLE IF NOT EXISTS work(kind TEXT,target TEXT,lane TEXT,created REAL,due REAL,owner TEXT,lease REAL,attempt INTEGER DEFAULT 0,again INTEGER DEFAULT 0,PRIMARY KEY(kind,target));
 CREATE INDEX IF NOT EXISTS work_due ON work(lane,due);
 
+CREATE TABLE IF NOT EXISTS exception_decision(id INTEGER PRIMARY KEY,case_key TEXT,version TEXT,label TEXT,action TEXT,stamp REAL DEFAULT(unixepoch()));
+CREATE INDEX IF NOT EXISTS exception_history ON exception_decision(case_key,id);
+CREATE TABLE IF NOT EXISTS exception_cache(key TEXT PRIMARY KEY,answer TEXT,expires REAL);
+CREATE TABLE IF NOT EXISTS ignored_layout(fingerprint TEXT PRIMARY KEY,bank TEXT);
+CREATE TABLE IF NOT EXISTS learning_reset(fingerprint TEXT PRIMARY KEY,stamp REAL);
 CREATE TABLE IF NOT EXISTS layout_sample(mail_ref TEXT PRIMARY KEY,bank TEXT,kind TEXT,fingerprint TEXT,candidates INTEGER,stamp REAL);
 CREATE TABLE IF NOT EXISTS template_pause(key TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS correction(item INTEGER PRIMARY KEY REFERENCES item(id),action TEXT NOT NULL,target TEXT,changes TEXT NOT NULL,ledger TEXT NOT NULL,account TEXT,merchant TEXT,category TEXT,learn INTEGER NOT NULL,revision INTEGER NOT NULL);
@@ -175,6 +180,22 @@ class Store:
             db.execute("drop table receipt_vote")
         trim_learning(db)
         db.commit()
+
+    @staticmethod
+    def take_failed_job(db, job, mid):
+        return db.execute(
+            """delete from failed_job where id=? and target=? and kind='extract'
+            and target in(select mid from mail where state='queued')
+            and not exists(select 1 from work where kind='extract' and target=failed_job.target)""",
+            (job, mid),
+        ).rowcount
+
+    @staticmethod
+    def queue_extraction(db, mid):
+        db.execute(
+            "insert into work(kind,target,lane,created,due) values('extract',?,'extract',unixepoch(),unixepoch())",
+            (mid,),
+        )
 
     def enqueue(self, mid):
         self.run("insert or ignore into mail(mid) values(?)", (mid,))
@@ -367,6 +388,7 @@ class Store:
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
+        db.create_function("mail_reference", 1, ref, deterministic=True)
         db.execute("pragma foreign_keys=ON")
         return db
 
@@ -534,7 +556,7 @@ class Store:
         ).fetchone()[0]
         observations = db.execute(
             """select differences,external,method,(select count(*) from item i where i.mid=o.mid) n
-            from observation o where fingerprint=? order by created desc,rowid desc limit 250""",
+            from observation o where fingerprint=? and created>coalesce((select stamp from learning_reset r where r.fingerprint=o.fingerprint),-1) order by created desc,rowid desc limit 250""",
             (key,),
         ).fetchall()
         scores = field_scores(kind, reversed(observations))

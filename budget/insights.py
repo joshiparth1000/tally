@@ -218,12 +218,6 @@ def mount(router, s, automatic):
         if store.mode != "dry-run":
             raise HTTPException(403, "Only available in dry run.")
 
-    def queue(db, mid):
-        db.execute(
-            "insert into work(kind,target,lane,created,due) values('extract',?,'extract',unixepoch(),unixepoch())",
-            (mid,),
-        )
-
     @router.post("/health/retry/{job}")
     def retry(job: int, data: Retry):
         dry_only()
@@ -231,15 +225,9 @@ def mount(router, s, automatic):
             raise HTTPException(400, "Invalid job.")
         with closing(store.connect()) as db, db:
             db.execute("begin immediate")
-            row = db.execute(
-                """delete from failed_job where id=? and target=? and kind='extract'
-            and target in(select mid from mail where state='queued')
-            and not exists(select 1 from work where kind='extract' and target=failed_job.target) returning target""",
-                (job, data.mid),
-            ).fetchone()
-            if not row:
+            if not store.take_failed_job(db, job, data.mid):
                 raise HTTPException(409, "Job no longer eligible.")
-            queue(db, row[0])
+            store.queue_extraction(db, data.mid)
         return dict(message="Extraction queued.")
 
     @router.post("/health/scan")
@@ -282,5 +270,5 @@ def mount(router, s, automatic):
                 "insert or ignore into mail(mid) values(?)", (data.mid,)
             ).rowcount:
                 raise HTTPException(409, "Already received.")
-            queue(db, data.mid)
+            store.queue_extraction(db, data.mid)
         return dict(message="Notification queued.")

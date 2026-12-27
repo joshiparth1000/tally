@@ -24,7 +24,13 @@ export type Schedule = {
   label: string;
 };
 export type Overview = {
-  exceptions: { title: string; n: number; url: string; hint: string }[];
+  exceptions: {
+    title: string;
+    n: number;
+    url?: string;
+    hint?: string;
+    advisory?: boolean;
+  }[];
   stats: { processed: number; automatic: number };
   items: Transaction[];
   schedules: Schedule[];
