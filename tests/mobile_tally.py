@@ -16,6 +16,7 @@ from starlette.staticfiles import StaticFiles
 from test_processor import TX, build
 
 from budget.access import issue
+from budget.receipt import today
 from budget.web import create
 
 
@@ -139,6 +140,33 @@ def run(engine):
             check(".rowlink", "activity")
             page.click(".rowlink")
             page.wait_for_selector(".timeline strong")
+            check(".insight dl", "evidence")
+            page.goto(origin + "/?health=1")
+            check("text=Scan Gmail", "health")
+            page.goto(origin + "/activity?tab=merchants")
+            check("[aria-label='Find a merchant']", "merchants")
+            s.api.existing = [
+                dict(
+                    id=str(i),
+                    date=str(today()),
+                    amount=amount,
+                    cleared=True,
+                    account="a",
+                    imported_payee="Example Shop",
+                )
+                for i, amount in enumerate([-1500, 500])
+            ]
+            page.goto(origin + "/activity?tab=refunds")
+            page.select_option("[aria-label='Refund account']", "a")
+            check("text=Match credit", "refunds")
+            page.click("text=Expect a refund")
+            page.click("text=Track refund")
+            page.wait_for_selector("text=Stop tracking")
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.click("text=Match credit")
+            page.wait_for_selector("text=Unlink")
+            page.wait_for_selector("text=$10.00 outstanding")
+            s.api.existing = []
             page.goto(origin + "/reconcile")
             check("select[name=account]", "reconcile")
             page.select_option("select[name=account]", "a")

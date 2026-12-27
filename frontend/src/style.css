@@ -615,3 +615,34 @@ summary {
     width: 33px;
   }
 }
+.insight {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.insight :is(input, select, button) {
+  max-width: 100%;
+  min-width: 0;
+}
+.insight summary {
+  padding-block: 12px;
+  color: var(--green);
+  font-weight: 600;
+}
+.insight dl > div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding-block: 6px;
+  border-bottom: 1px solid #dde6e1;
+}
+.insight dd {
+  text-align: right;
+  font-weight: 600;
+}
+.insight .buttons {
+  margin-block: 12px;
+}
+.buttons .btn[aria-current="page"] {
+  background: var(--green);
+  color: white;
+}

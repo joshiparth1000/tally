@@ -93,6 +93,7 @@ class Metrics(logging.Handler):
                     ] += 1
                     if event == "request_finished":
                         self.values[group + "_failure_since"] = 0
+                        self.values[group + "_last_success"] = time.time()
                     elif not self.values[group + "_failure_since"]:
                         self.values[group + "_failure_since"] = time.time()
             if event == "verification" and fields.get("matches", 0) > 1:

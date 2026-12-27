@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import access, actions, forms
+from . import access, actions, forms, insights, refunds
 from .log import log
 from .metrics import metrics
 
@@ -22,6 +22,8 @@ DAY = 86400
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tally_session(id TEXT PRIMARY KEY, expires INTEGER, idle INTEGER, persist INTEGER);
 CREATE TABLE IF NOT EXISTS tally_failure(stamp INTEGER);
+CREATE TABLE IF NOT EXISTS refund_link(credit TEXT PRIMARY KEY, purchase TEXT NOT NULL, account TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS refund_expected(purchase TEXT PRIMARY KEY, account TEXT NOT NULL, amount INTEGER NOT NULL);
 """
 
 
@@ -281,21 +283,26 @@ def mount(app, s, wake):
     def activity(
         q: str = "",
         before: int = 0,
+        merchant: int = 0,
         view: Literal["all", "automatic", "processed"] = "all",
     ):
-        if len(q) > 120 or not 0 <= before < 2**63:
+        if len(q) > 120 or not 0 <= before < 2**63 or not 0 <= merchant < 2**63:
             raise HTTPException(400)
         clause = {
             "all": "",
             "processed": f"and {completed}",
             "automatic": f"and {completed} and {automatic}",
         }[view]
+        args = (before, before, q.strip())
+        if merchant:
+            clause += " and i.state='completed' and exists(select 1 from item sample where sample.id=? and sample.account is i.account and sample.merchant=i.merchant)"
+            args += (merchant,)
         rows = store.run(
             base
             + """where (?=0 or i.id<?) and instr(lower(coalesce(i.merchant,'')||' '||coalesce(i.outcome,i.state)||' '||coalesce(json_extract(i.payload,'$.date'),'')),lower(?)) """
             + clause
             + " order by i.id desc limit 51",
-            (before, before, q.strip()),
+            args,
         )
         return dict(items=[item(r) for r in rows[:50]], more=len(rows) > 50)
 
@@ -349,5 +356,7 @@ def mount(app, s, wake):
             wake()
         return {"saved": len(data.picks)}
 
+    insights.mount(private, s, automatic)
+    refunds.mount(private, s)
     api.include_router(private)
     app.include_router(api)

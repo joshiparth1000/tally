@@ -1,3 +1,4 @@
+import { Evidence, Health, Merchants, Refunds } from "./insights";
 import {
   useEffect,
   useState,
@@ -223,6 +224,7 @@ function Timeline({ id }: { id: string }) {
   });
   return (
     <div className="timeline">
+      <Evidence id={id} />
       {error ? (
         <Notice>{error.message}</Notice>
       ) : !data ? (
@@ -277,20 +279,60 @@ function Row({ t }: { t: Transaction }) {
   );
 }
 function Activity() {
+  const tab = params.get("tab");
+  return (
+    <>
+      <h1>Activity</h1>
+      <div className="buttons mb-5">
+        {["Transactions", "Merchants", "Refunds"].map((name) => (
+          <a
+            key={name}
+            className="btn"
+            aria-current={
+              (tab || "transactions") === name.toLowerCase()
+                ? "page"
+                : undefined
+            }
+            href={
+              name === "Transactions"
+                ? "/activity"
+                : "/activity?tab=" + name.toLowerCase()
+            }
+          >
+            {name}
+          </a>
+        ))}
+      </div>
+      {tab === "merchants" ? (
+        <Merchants />
+      ) : tab === "refunds" ? (
+        <Refunds />
+      ) : (
+        <Transactions />
+      )}
+    </>
+  );
+}
+function Transactions() {
   const [q, search] = useState(""),
     [cursor, set] = useState<number[]>([]);
+  const merchant = params.get("merchant") || "0";
   const view = params.get("view") ?? "all";
   const { data, error } = useQuery({
-    queryKey: ["activity", q, view, cursor.at(-1)],
+    queryKey: ["activity", merchant, q, view, cursor.at(-1)],
     queryFn: () =>
       api<{ items: Transaction[]; more: boolean }>(
         "activity?" +
-          new URLSearchParams({ view, q, before: String(cursor.at(-1) ?? 0) }),
+          new URLSearchParams({
+            merchant,
+            view,
+            q,
+            before: String(cursor.at(-1) ?? 0),
+          }),
       ),
   });
   return (
     <>
-      <h1>Activity</h1>
       <p>
         {view === "all"
           ? "Explore transactions and their processing history."
@@ -311,7 +353,9 @@ function Activity() {
             }}
           />
         </label>
-        {view !== "all" && <a href="/activity">Clear filter</a>}
+        {(view !== "all" || merchant !== "0") && (
+          <a href="/activity">Clear filter</a>
+        )}
       </div>
       <div className="panel">
         {error ? (
@@ -354,6 +398,7 @@ function Home({ d }: { d: Overview }) {
     <>
       <h1>Overview</h1>
       <div className="health">
+        <a href="/?health=1">Automation health →</a>
         {d.alerts.length ? (
           <Notice>Check {d.alerts.join(", ")}.</Notice>
         ) : (
@@ -736,7 +781,9 @@ function App() {
             <Profile mode={session.data.mode} />
           </div>
         </div>
-        {path === "/activity" ? (
+        {path === "/" && params.has("health") ? (
+          <Health />
+        ) : path === "/activity" ? (
           <Activity />
         ) : path === "/inbox" || path === "/" ? (
           overview.error ? (

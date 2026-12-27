@@ -93,8 +93,10 @@ class Gmail(Transport):
                         self.expires = 0
             raise
 
-    def search(self, query):
+    def search(self, query, *, include_trash=False):
         params = {"q": query, "maxResults": 500}
+        if include_trash:
+            params["includeSpamTrash"] = "true"
         while True:
             result = self.gmail("messages", params=params)
             yield from (m["id"] for m in result.get("messages", []))

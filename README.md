@@ -120,6 +120,18 @@ Live cleanup trashes each resolved item's review messages and reminders by Gmail
 
 Implementation differences include signed action-specific links, stricter date and index validation, retrying missing imports only, and per-item failure isolation. Multiple unresolved verification matches stop automatic completion. The AI prompt uses the exported system instructions and schema with an explicit untrusted-input instruction. Gmail MIME parsing and structured output enforcement may differ from n8n. Do not switch to live while the original writer is enabled.
 
+## Tally dashboard
+
+**Home → Automation health** shows service observations since startup, the latest Gmail poll, queued work and failed jobs. The connection test reads Gmail profile and Actual accounts. AI status uses existing traffic. Renew OAuth on the trusted desktop if necessary.
+
+In dry run, scan up to 100 matching messages per bank over seven days including Trash, excluding spam. Up to 20 unseen notifications are offered per scan. Each recovery requires confirmation within ten minutes. A retry of an exhausted extraction requires the original job and queued message. Both use the regular extraction worker and may call a model or send review mail. Neither changes the source message.
+
+**Activity → Transactions** shows processing evidence and the source email link. Actual lookup uses an exact source identifier within seven days either side of the transaction date. Related receipt and statement information requires one unique match.
+
+**Activity → Merchants** groups completed records by account and normalized merchant. Forgetting a local mapping affects future statement comparisons and leaves Actual rules intact.
+
+**Activity → Refunds** compares cleared purchases and credits for a selected account over the last 365 days. Suggestions require the same normalized payee and a credit dated on or after purchase. Confirm each credit once. Partial credits may accumulate up to the purchase amount. Expected amounts include already confirmed credits. Local tables store transaction and account IDs and expected cents only. Review stale links if ledger entries change or leave the date range. Tracking never edits Actual.
+
 ## Transaction troubleshooting
 
 Use the read-only lookup inside the running processor. It returns private JSON to the operator, including merchant, signed amount in cents, category, account, review reason and decision. Keep that output out of public issues. Combine filters to narrow results.
