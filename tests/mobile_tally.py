@@ -50,6 +50,13 @@ def run(engine):
                 "/",
                 "/login",
                 "/activity",
+                "/transactions",
+                "/refunds",
+                "/merchants",
+                "/rules",
+                "/exceptions",
+                "/coverage",
+                "/health",
                 "/inbox",
                 "/receipts",
                 "/review",
@@ -132,11 +139,55 @@ def run(engine):
                     page.screenshot(path=f"/tmp/tally-{name}.png")
 
         try:
-            page.goto(origin)
+            page.goto(origin + "/activity?tab=transactions&transaction=1")
             check("[name=password]", "login")
             page.fill("[name=password]", "testing")
             page.click("button.solid")
+            page.wait_for_url(origin + "/transactions?transaction=1")
+            page.wait_for_selector(".timeline strong")
+            page.goto(origin)
             check(".hero", "home")
+            assert page.locator(".secondary-nav").is_visible()
+            page.click("button[aria-label='Toggle sidebar']")
+            assert page.locator(".compact").count()
+            page.click("button[aria-label='Toggle sidebar']")
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.click(".more-trigger")
+            page.wait_for_selector(".more-sheet")
+            assert page.locator(".more-sheet a").count() == 8
+            assert (
+                page.locator(".more-sheet a[target=_blank]").get_attribute("href")
+                == "https://budget.pajos.us"
+            )
+            if os.environ.get("TALLY_SCREENSHOTS"):
+                page.wait_for_timeout(350)
+                page.screenshot(path=f"/tmp/tally-menu-{engine}.png")
+            page.set_viewport_size({"width": 320, "height": 480})
+            page.locator(".more-sheet a[target=_blank]").scroll_into_view_if_needed()
+            assert page.evaluate(
+                "document.querySelector('.more-sheet').scrollWidth<=innerWidth"
+            )
+            page.keyboard.press("Escape")
+            page.wait_for_selector(".more-sheet", state="hidden")
+            page.click(".more-trigger")
+            page.click(".more-sheet a[href='/transactions']")
+            page.wait_for_selector(".rowlink")
+            assert page.locator(".more-trigger").get_attribute("aria-current") == "true"
+            page.fill("input[type=search]", "Shop")
+            page.wait_for_selector(".rowlink")
+            page.click(".rowlink")
+            page.wait_for_selector(".timeline strong")
+            page.evaluate("window.scrollTo(0,120)")
+            page.wait_for_function("scrollY>=115")
+            page.click(".nav a[href='/inbox']")
+            page.wait_for_selector("h1")
+            page.go_back()
+            page.wait_for_selector(".rowlink")
+            assert page.input_value("input[type=search]") == "Shop"
+            page.wait_for_selector(".timeline strong")
+            page.wait_for_function("scrollY>=115")
+            page.goto(origin + "/activity?view=automatic")
+            page.wait_for_url(origin + "/transactions?view=automatic")
             page.goto(origin + "/activity")
             check(".rowlink", "activity")
             page.click(".rowlink")
@@ -144,6 +195,7 @@ def run(engine):
             check(".insight dl", "evidence")
             page.goto(origin + "/?health=1")
             check("text=Scan Gmail", "health")
+            assert page.url == origin + "/health"
             page.goto(origin + "/activity?tab=merchants")
             check("[aria-label='Find a merchant']", "merchants")
             s.api.existing = [
@@ -259,6 +311,11 @@ def run(engine):
             s.api.existing = []
             s.api.references = original
             check("text=Bank templates", "rules")
+            if os.environ.get("TALLY_SCREENSHOTS"):
+                page.evaluate("window.scrollTo(0,0)")
+                page.screenshot(path=f"/tmp/tally-sidebar-{engine}.png")
+            assert page.url == origin + "/rules"
+            assert page.locator("h1").inner_text() == "Rules & Learning"
             page.locator("summary", has_text="How this template works").first.click()
             check("text=Example email", "guide")
             page.wait_for_selector("text=Validation progress")

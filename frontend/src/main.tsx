@@ -1,3 +1,6 @@
+import { Brand, Navigation } from "./navigation";
+import { useFilter } from "./return-state";
+import { destination, path, title, secondary } from "./routes";
 import { Exceptions, exceptionCount, ExceptionHistory } from "./exceptions";
 import { Coverage, Automation } from "./oversight";
 import { Evidence, Health, Merchants, Refunds } from "./insights";
@@ -18,12 +21,9 @@ import {
 } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  House,
-  Inbox as Tray,
+  ChevronRight,
   ArrowLeftRight,
   ScanLine,
-  History,
-  ChevronRight,
   Check,
   LogOut,
   UserRound,
@@ -37,7 +37,6 @@ import {
   Eye,
   EyeOff,
   Clock3,
-  Menu,
 } from "lucide-react";
 import {
   api,
@@ -49,16 +48,7 @@ import {
   type EventRow,
 } from "./api";
 import "./style.css";
-const path = location.pathname;
 const params = new URLSearchParams(location.search);
-const links = [
-  ["/", "Home", House],
-  ["/inbox", "Inbox", Tray],
-  ["/reconcile", "Reconcile", ArrowLeftRight],
-  ["/receipts", "Receipts", ScanLine],
-  ["/activity", "Activity", History],
-] as const;
-const title = links.find(([url]) => url === path)?.[1] ?? "Review";
 const emailed = (path === "/review" || path === "/receipts") && !!location.hash;
 const token = emailed ? location.hash.slice(1) : "";
 if (emailed) history.replaceState(null, "", path);
@@ -87,14 +77,6 @@ function when(v: number) {
     minute: "2-digit",
   });
 }
-function Brand() {
-  return (
-    <a className="brand" href="/">
-      <img src="/tally.svg" width={38} height={38} alt="" />
-      Tally
-    </a>
-  );
-}
 function Notice({ children }: { children: ReactNode }) {
   return (
     <div className="warning" role="alert">
@@ -108,12 +90,7 @@ function Login() {
   const login = useMutation({
     mutationFn: (body: unknown) => api("login", body),
     onSuccess: () => {
-      const dest = params.get("next");
-      location.replace(
-        dest === pendingReview
-          ? pendingReview
-          : (links.find(([url]) => url === dest)?.[0] ?? "/"),
-      );
+      location.replace(destination(params.get("next")));
     },
   });
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -246,7 +223,10 @@ function Timeline({ id }: { id: string }) {
   );
 }
 function Row({ t }: { t: Transaction }) {
-  const [open, set] = useState(params.get("transaction") === t.id);
+  const [open, set] = useFilter(
+    "row-" + t.id,
+    params.get("transaction") === t.id,
+  );
   const incoming = (t.amount ?? 0) > 0;
   return (
     <div className="entry">
@@ -280,57 +260,32 @@ function Row({ t }: { t: Transaction }) {
     </div>
   );
 }
-function Activity() {
-  const tab = params.get("tab");
+function SecondaryPage({ data }: { data?: Overview }) {
+  const page: Record<string, ReactNode> = {
+    "/exceptions": (
+      <div className="stack">
+        <Exceptions />
+        {data && <ExceptionLinks d={data} />}
+        <ExceptionHistory />
+      </div>
+    ),
+    "/rules": <Automation />,
+    "/refunds": <Refunds />,
+    "/merchants": <Merchants />,
+    "/coverage": <Coverage />,
+    "/health": <Health />,
+    "/transactions": <Transactions />,
+  };
   return (
     <>
-      <h1>Activity</h1>
-      <div className="buttons mb-5">
-        {[
-          "Transactions",
-          "Coverage",
-          "Merchants",
-          "Refunds",
-          "Rules",
-          "Exceptions",
-        ].map((name) => (
-          <a
-            key={name}
-            className="btn"
-            aria-current={
-              (tab || "transactions") === name.toLowerCase()
-                ? "page"
-                : undefined
-            }
-            href={
-              name === "Transactions"
-                ? "/activity"
-                : "/activity?tab=" + name.toLowerCase()
-            }
-          >
-            {name}
-          </a>
-        ))}
-      </div>
-      {tab === "exceptions" ? (
-        <ExceptionHistory />
-      ) : tab === "coverage" ? (
-        <Coverage />
-      ) : tab === "rules" ? (
-        <Automation />
-      ) : tab === "merchants" ? (
-        <Merchants />
-      ) : tab === "refunds" ? (
-        <Refunds />
-      ) : (
-        <Transactions />
-      )}
+      <h1>{title}</h1>
+      {page[path]}
     </>
   );
 }
 function Transactions() {
-  const [q, search] = useState(""),
-    [cursor, set] = useState<number[]>([]);
+  const [q, search] = useFilter("q", ""),
+    [cursor, set] = useFilter<number[]>("cursor", []);
   const transaction = params.get("transaction") || "0";
   const merchant = params.get("merchant") || "0";
   const view = params.get("view") ?? "all";
@@ -361,7 +316,7 @@ function Transactions() {
           <input
             type="search"
             placeholder="Search merchant, date or outcome"
-            aria-label="Search activity"
+            aria-label="Search transactions"
             maxLength={120}
             value={q}
             onChange={(e) => {
@@ -371,7 +326,7 @@ function Transactions() {
           />
         </label>
         {(transaction !== "0" || view !== "all" || merchant !== "0") && (
-          <a href="/activity">Clear filter</a>
+          <a href="/transactions">Clear filter</a>
         )}
       </div>
       <div className="panel">
@@ -406,7 +361,8 @@ function Home({ d }: { d: Overview }) {
   const pending = d.items.filter((t) => t.state === "pending").length;
   const failures = d.items.length - pending;
   const tasks = [
-    ["Processing exceptions", failures + exceptionCount(d), "/inbox"],
+    ["Processing exceptions", exceptionCount(d), "/exceptions"],
+    ["Failed transactions", failures, "/inbox"],
     ["Transactions to review", pending, "/inbox"],
     ["Recurring recommendations", d.schedules.length, "/inbox"],
     ["Statement discrepancies", d.discrepancies, pendingReview],
@@ -415,7 +371,7 @@ function Home({ d }: { d: Overview }) {
     <>
       <h1>Overview</h1>
       <div className="health">
-        <a href="/?health=1">Automation health →</a>
+        <a href="/health">Integration Health →</a>
         {d.alerts.length ? (
           <Notice>Check {d.alerts.join(", ")}.</Notice>
         ) : (
@@ -436,8 +392,8 @@ function Home({ d }: { d: Overview }) {
         </div>
         <div className="metrics">
           {[
-            ["Processed", d.stats.processed, "/activity?view=processed"],
-            ["Automatic", d.stats.automatic, "/activity?view=automatic"],
+            ["Processed", d.stats.processed, "/transactions?view=processed"],
+            ["Automatic", d.stats.automatic, "/transactions?view=automatic"],
             ["Pending now", pending, "/inbox"],
           ].map(([name, n, url]) => (
             <a href={String(url)} key={name}>
@@ -485,7 +441,7 @@ function Home({ d }: { d: Overview }) {
         <section className="panel">
           <div className="line">
             <h2>Recent activity</h2>
-            <a href="/activity">See all</a>
+            <a href="/transactions">See all</a>
           </div>
           {d.recent.map((t) => (
             <Row key={t.id} t={t} />
@@ -497,6 +453,23 @@ function Home({ d }: { d: Overview }) {
   );
 }
 type PickRow = { id: string; version: string; kind: string; action: string };
+function ExceptionLinks({ d }: { d: Overview }) {
+  return (
+    <>
+      {" "}
+      {d.exceptions
+        .filter((x) => x.url)
+        .map((x) => (
+          <section key={x.title} className="panel mt-6">
+            <a href={x.url}>
+              {x.title} · {x.n}
+            </a>
+            <p>{x.hint}</p>
+          </section>
+        ))}
+    </>
+  );
+}
 function Inbox({ d }: { d: Overview }) {
   const client = useQueryClient();
   const [selected, set] = useState<Record<string, PickRow>>({});
@@ -604,16 +577,7 @@ function Inbox({ d }: { d: Overview }) {
       </div>
       <p>Review outstanding decisions across your accounts.</p>
       <Exceptions />
-      {d.exceptions
-        .filter((x) => x.url)
-        .map((x) => (
-          <section key={x.title} className="panel mt-6">
-            <a href={x.url}>
-              {x.title} · {x.n}
-            </a>
-            <p>{x.hint}</p>
-          </section>
-        ))}
+      <ExceptionLinks d={d} />
       {save.error && (
         <Notice>
           {save.error.message} <a href="/inbox">Refresh</a>
@@ -731,7 +695,9 @@ function Workspace() {
   );
 }
 function App() {
-  const [compact, collapse] = useState(false);
+  const [compact, collapse] = useState(
+    () => sessionStorage.getItem("compact") === "true",
+  );
   const session = useQuery({
     queryKey: ["session"],
     queryFn: () => api<{ mode: string }>("session"),
@@ -745,7 +711,7 @@ function App() {
     queryKey: ["overview"],
     queryFn: () => api<Overview>("overview"),
     enabled: !!session.data,
-    refetchInterval: ["/", "/inbox"].includes(path) ? 60000 : false,
+    refetchInterval: 60000,
   });
   if (path === "/login") return <Login />;
   if (path === "/receipts" && params.has("done")) {
@@ -777,34 +743,20 @@ function App() {
       </div>
     );
   const d = overview.data;
-  const count = d ? d.items.length + d.schedules.length + exceptionCount(d) : 0;
+  const count = d
+    ? d.items.filter((t) => t.state === "pending").length + d.schedules.length
+    : 0;
   return (
     <div className={compact ? "shell compact" : "shell"}>
-      <div className="sidebar">
-        <div className="line">
-          <Brand />
-          <button
-            aria-label="Toggle sidebar"
-            onClick={() => collapse(!compact)}
-          >
-            <Menu size={18} />
-          </button>
-        </div>
-        <div className="nav">
-          {links.map(([url, name, Icon]) => (
-            <a
-              key={name}
-              title={name}
-              href={url}
-              aria-current={path === url ? "page" : undefined}
-            >
-              <Icon size={21} />
-              <span>{name}</span>
-              {url === "/inbox" && count > 0 && <b>{count}</b>}
-            </a>
-          ))}
-        </div>
-      </div>
+      <Navigation
+        inbox={count}
+        exceptions={d ? exceptionCount(d) : 0}
+        compact={compact}
+        toggle={() => {
+          sessionStorage.setItem("compact", String(!compact));
+          collapse(!compact);
+        }}
+      />
       <div className="body">
         <div className="top">
           <Brand />
@@ -815,10 +767,8 @@ function App() {
             <Profile mode={session.data.mode} />
           </div>
         </div>
-        {path === "/" && params.has("health") ? (
-          <Health />
-        ) : path === "/activity" ? (
-          <Activity />
+        {secondary.some(([url]) => url === path) ? (
+          <SecondaryPage data={d} />
         ) : path === "/inbox" || path === "/" ? (
           overview.error ? (
             <Notice>{overview.error.message}</Notice>

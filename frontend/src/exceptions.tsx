@@ -13,6 +13,7 @@ type Issue = {
 };
 type Cases = {
   items: Issue[];
+  recurring?: { label: string; stamp: number }[];
   history: { action: string; label: string; stamp: number }[];
   muted: { bank: string; fingerprint: string }[];
 };
@@ -252,6 +253,20 @@ export function ExceptionHistory() {
   if (!data) return <p>{error?.message ?? "Loading…"}</p>;
   return (
     <section className="panel stack">
+      {!!data.recurring?.length && (
+        <details>
+          <summary>
+            Recurring transaction alerts · {data.recurring.length}
+          </summary>
+          {data.recurring.map((x, i) => (
+            <p key={i} className="candidate">
+              {x.label}
+              <br />
+              <small>{date(x.stamp)}</small>
+            </p>
+          ))}
+        </details>
+      )}
       <h2>Exception history</h2>
       {data.muted.map((x) => (
         <div key={x.fingerprint}>

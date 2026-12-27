@@ -202,6 +202,11 @@ def deliver(s):
                         + action
                     )
                     content.append(f'<a href="{url}">{label}</a> ')
+            if group == "exception" and s.api.env.get("TALLY_PASSWORD"):
+                host = escape(s.api.env["PUBLIC_URL"].rstrip("/"))
+                content.append(
+                    f'<p><a href="{host}/exceptions">Review exceptions in Tally</a></p>'
+                )
             s.reviews.message(identifier, title, "".join(content))
         with closing(s.store.connect()) as db, db:
             if group == "exception":

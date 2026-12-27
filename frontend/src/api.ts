@@ -1,3 +1,4 @@
+import { destination } from "./routes";
 export const pendingReview = "/reconcile?resume=1";
 export const resuming = location.pathname + location.search === pendingReview;
 export type Transaction = {
@@ -67,7 +68,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   if (response.status === 401 && path !== "login") {
     location.replace(
       "/login?next=" +
-        encodeURIComponent(resuming ? pendingReview : location.pathname),
+        encodeURIComponent(destination(location.pathname + location.search)),
     );
     throw Error("Session expired");
   }

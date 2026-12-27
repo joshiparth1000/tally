@@ -37,7 +37,7 @@ class Control(BaseModel):
 
 
 def exceptions(store):
-    return store.run("""select 'Email cleanup failed' title,count(*) n,'/?health=1' url,'Check Gmail authorization before the next automatic retry.' hint from item where cleanup='failed' having count(*)>0
+    return store.run("""select 'Email cleanup failed' title,count(*) n,'/health' url,'Check Gmail authorization before the next automatic retry.' hint from item where cleanup='failed' having count(*)>0
     union all select 'Unassigned account',count(*),'/inbox','Edit these pending transactions to select an account.' from item where account is null and state='pending' having count(*)>0
     union all select 'Statement investigation',count(*),'/reconcile?resume=1','Review the unresolved comparison in Reconcile.' from proposal where state='inline' and kind='investigate' having count(*)>0""")
 

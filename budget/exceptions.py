@@ -368,6 +368,11 @@ def mount(router, s):
             ]
         return dict(
             items=items,
+            recurring=store.run(
+                """select json_extract(payload,'$.label') label,issued stamp from proposal
+                where kind='exception' and state='sent' and json_extract(payload,'$.label') is not null
+                order by issued desc limit 30"""
+            ),
             history=store.run(
                 "select label,action,stamp from exception_decision order by id desc limit 30"
             ),

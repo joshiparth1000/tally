@@ -1,3 +1,4 @@
+import { useFilter } from "./return-state";
 import { Exceptions } from "./exceptions";
 import { Compare } from "./oversight";
 import { money, useData } from "./queries";
@@ -98,8 +99,6 @@ export function Health() {
   }
   return (
     <div className="stack insight">
-      <a href="/">← Overview</a>
-      <h1>Automation health</h1>
       <Exceptions health />
       <section className="panel stack">
         <h2>Connections</h2>
@@ -206,7 +205,7 @@ type Mapping = {
   merchant: string;
 };
 export function Merchants() {
-  const [q, set] = useState("");
+  const [q, set] = useFilter("q", "");
   const { data, error, refetch } = useData<{
     groups: Merchant[];
     mappings: Mapping[];
@@ -257,7 +256,7 @@ export function Merchants() {
       {!rows.length && "No completed transactions found."}
       {rows.map((g, i) => (
         <section className="panel" key={i}>
-          <a href={"/activity?merchant=" + g.sample}>{g.name} ↗</a>
+          <a href={"/transactions?merchant=" + g.sample}>{g.name} ↗</a>
           <p>
             {g.account} · {g.last}
           </p>
@@ -294,9 +293,9 @@ type Change = {
   credit?: string;
 };
 export function Refunds() {
-  const [account, set] = useState(""),
-    [q, search] = useState(""),
-    [all, show] = useState(false);
+  const [account, set] = useFilter("account", ""),
+    [q, search] = useFilter("q", ""),
+    [all, show] = useFilter("all", false);
   const accounts = useData<{ accounts: { id: string; name: string }[] }>(
     "refunds",
   );

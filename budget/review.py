@@ -3,6 +3,7 @@ import json
 import re
 import time
 from email.message import EmailMessage
+from html import escape
 
 import httpx
 
@@ -144,6 +145,9 @@ class Reviews:
         if edit:
             origin = self.env["PUBLIC_URL"].rstrip("/")
             content += f'<p><a href="{origin}/review#{edit}">Edit &amp; Approve</a></p>'
+        if self.env.get("TALLY_PASSWORD"):
+            host = escape(self.env["PUBLIC_URL"].rstrip("/"))
+            content += f'<p><a href="{host}/transactions?transaction={item}">View transaction history in Tally</a></p>'
         sent = self.message(notice["nonce"], title, content)
         self.store.sent(notice["id"], sent)
         self.store.event(

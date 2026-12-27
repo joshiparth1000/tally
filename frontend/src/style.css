@@ -205,7 +205,7 @@ input[type="checkbox"] {
   height: 18px;
 }
 .shell {
-  --side: 232px;
+  --side: 254px;
 }
 .sidebar {
   width: var(--side);
@@ -213,11 +213,13 @@ input[type="checkbox"] {
   inset: 0 auto 0 0;
   background: #fff;
   border-right: 1px solid var(--edge);
-  padding: 30px 18px;
+  padding: 20px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 10;
 }
 .sidebar .line {
-  margin: 0 4px 44px;
+  margin: 0 8px 20px;
 }
 .sidebar button {
   border: 0;
@@ -228,24 +230,30 @@ input[type="checkbox"] {
   flex-direction: column;
   gap: 7px;
 }
-.nav a {
+.sidebar a:not(.brand),
+.more-trigger,
+.more-sheet a {
   display: flex;
   gap: 14px;
   align-items: center;
-  padding: 14px 15px;
+  padding: 11px 12px;
   color: #526761;
   border-radius: 14px;
   font-weight: 550;
   font-size: 0.94rem;
   position: relative;
 }
-.nav a:hover,
-.nav a[aria-current] {
+.sidebar a:not(.brand):hover,
+.more-sheet a:hover,
+.more-sheet a[aria-current],
+.sidebar a[aria-current],
+.sidebar .more-trigger[aria-current] {
   background: #e4f2ea;
   text-decoration: none;
   color: #096052;
 }
-.nav b,
+.sidebar b,
+.more-sheet b,
 .task b {
   margin-left: auto;
   font-size: 12px;
@@ -256,7 +264,8 @@ input[type="checkbox"] {
   background: #e6f0ea;
   color: var(--green);
 }
-.nav b {
+.sidebar b,
+.more-sheet b {
   color: #fff;
   background: var(--green);
 }
@@ -501,13 +510,14 @@ summary {
     --side: 92px;
   }
   .compact .sidebar .brand,
-  .compact .nav span {
+  .compact .sidebar span,
+  .compact .nav-label {
     display: none;
   }
   .compact .sidebar .line {
     justify-content: center;
   }
-  .compact .nav b {
+  .compact .sidebar b {
     position: absolute;
     top: 0;
     right: 0;
@@ -534,13 +544,17 @@ summary {
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0;
   }
-  .nav a {
+  .secondary-nav {
+    display: none;
+  }
+  .sidebar .nav a:not(.brand),
+  .sidebar .more-trigger {
     flex-direction: column;
     font-size: clamp(10px, 2.8vw, 12px);
     padding: 8px 1px;
     gap: 4px;
   }
-  .nav b {
+  .sidebar b {
     position: absolute;
     top: 2px;
     right: 5%;
@@ -642,10 +656,6 @@ summary {
 .insight .buttons {
   margin-block: 12px;
 }
-.buttons .btn[aria-current="page"] {
-  background: var(--green);
-  color: white;
-}
 .candidate {
   border-top: 1px solid #dde6e1;
   padding-top: 14px;
@@ -735,4 +745,99 @@ summary {
 }
 .category-review .confirm-rule h3 {
   font-weight: 700;
+}
+
+.nav-label {
+  color: var(--dim);
+  margin: 18px 12px 5px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.sidebar .nav-arrow {
+  display: none;
+}
+.sidebar .more-trigger {
+  background: transparent;
+  border: none;
+  min-width: 0;
+}
+@media (min-width: 821px) {
+  .sidebar .more-trigger {
+    display: none;
+  }
+  .compact .nav-group {
+    border-top: 1px solid var(--edge);
+    padding-top: 8px;
+    margin-top: 8px;
+  }
+  .compact .sidebar a:not(.brand) {
+    justify-content: center;
+  }
+}
+.more-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 31;
+  background: white;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -12px 42px #0b40301a;
+}
+.more-sheet .sheet-head {
+  touch-action: pan-x;
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 1;
+  padding: 10px 0 6px;
+  border-bottom: 1px solid var(--edge);
+}
+.more-sheet .sheet-head::before {
+  content: "";
+  display: block;
+  height: 4px;
+  width: 40px;
+  border-radius: 4px;
+  margin: 0 auto 5px;
+  background: #cedbd5;
+}
+.more-sheet h2 {
+  font-size: 1.32rem;
+  margin: 0 0 0 10px;
+}
+.more-sheet button {
+  padding: 9px;
+  min-width: 44px;
+  border: none;
+  border-radius: 50%;
+  background: #eef4f1;
+}
+.more-sheet a {
+  color: #193733;
+  min-height: 48px;
+  font-size: 1rem;
+}
+.more-sheet a span {
+  flex: 1;
+}
+.more-sheet svg {
+  color: var(--green);
+}
+.more-sheet .nav-arrow {
+  color: #77928a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .more-sheet[data-state="open"] {
+    animation: reveal-menu 0.18s ease-out;
+  }
+  @keyframes reveal-menu {
+    from {
+      transform: translateY(100%);
+    }
+  }
 }

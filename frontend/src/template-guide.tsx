@@ -173,7 +173,7 @@ function GuideBody({ id }: { id: string }) {
           <b>Recent transactions</b>
           {g.recent.map((x) => (
             <div className="candidate" key={x.id}>
-              <a href={"/activity?transaction=" + x.id}>
+              <a href={"/transactions?transaction=" + x.id}>
                 {x.merchant || "Transaction"}
                 {x.amount !== null ? " · " + money(x.amount) : ""} →
               </a>

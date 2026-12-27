@@ -695,3 +695,25 @@ def test_template_guide(client):
     fixtures["abc"] = fixtures["def"]
     assert not c.post(url, json={}).json()[0]["available"]
     assert not s.api.writes
+
+
+def test_navigation_email_links(tmp_path, monkeypatch):
+    from test_processor import Fake
+
+    monkeypatch.setattr(Fake, "env", dict(Fake.env, TALLY_PASSWORD="temporary"))
+    s = build(tmp_path, False, [dict(TX, requires_review=True)])
+    content = s.api.sent[-1].get_content()
+    assert 'href="https://review.example.org/transactions?transaction=1"' in content
+    assert "/review#" in content and "/webhook/activebudget-review-confirm?" in content
+
+
+def test_recurring_alert_listing(client):
+    s, c = client
+    s.store.run("""insert into proposal (id,kind,payload,state,issued) values
+      ('x','exception','{"label":"Late payment"}','sent',1234),
+      ('y','exception','{"label":"Pending"}','pending',null)""")
+    assert c.get("/api/v1/exceptions").status_code == 401
+    login(c)
+    assert c.get("/api/v1/exceptions").json()["recurring"] == [
+        {"label": "Late payment", "stamp": 1234}
+    ]

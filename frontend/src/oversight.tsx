@@ -1,3 +1,4 @@
+import { useFilter } from "./return-state";
 import { CategoryReview } from "./category-review";
 import { TemplateGuide } from "./template-guide";
 import { useState } from "react";
@@ -270,7 +271,7 @@ type Group = {
 };
 export function Coverage() {
   const { data, error, refetch, isFetching } = useData<Group[]>("coverage");
-  const [all, show] = useState(false);
+  const [all, show] = useFilter("all", false);
   return (
     <div className="stack insight">
       <p>
@@ -278,7 +279,7 @@ export function Coverage() {
         seven-day window either side of the alert date. A missing match in dry
         run may be expected.
       </p>
-      <a href="/?health=1">Scan Gmail for unprocessed alerts →</a>
+      <a href="/health">Scan Gmail for unprocessed alerts →</a>
       <div className="bar">
         <label>
           <input
@@ -374,9 +375,7 @@ export function Automation() {
         <a href="https://budget.pajos.us" target="_blank" rel="noreferrer">
           Manage in Actual ↗
         </a>
-        <a href="/activity?tab=merchants">
-          Review remembered statement mappings →
-        </a>
+        <a href="/merchants">Review remembered statement mappings →</a>
       </section>
       <CategoryReview />
       {save.error && <p role="alert">{save.error.message}</p>}
