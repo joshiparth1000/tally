@@ -6,6 +6,7 @@ export async function openEditor(
   el: HTMLElement,
   key: string,
   receipt: boolean,
+  resume: boolean,
 ) {
   if (receipt) {
     const main = new DOMParser()
@@ -17,6 +18,7 @@ export async function openEditor(
     el.innerHTML =
       '<main><div id="feedback" role="alert" tabindex="-1" hidden></div><div id="content" tabindex="-1"><p id="opening">Opening your review…</p></div></main>';
   }
+  if (resume) el.dataset.resume = "1";
   el.dataset.grant = key;
   if (receipt) await import("../../budget/receipt_ui/receipt.js");
   else await import("../../budget/receipt_ui/review.js");

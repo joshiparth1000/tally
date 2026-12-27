@@ -6,24 +6,50 @@ function showError(message) {
   feedback.hidden = false;
   feedback.focus();
 }
+async function postForm(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    body,
+    redirect: "error",
+    mode: "same-origin",
+  });
+  const doc = new DOMParser().parseFromString(
+    await response.text(),
+    "text/html",
+  );
+  const result = doc.getElementById("content");
+  if (!result) throw new Error("Unexpected response");
+  return { response, result };
+}
 async function send(path, body, opening = false, submitter = null) {
   feedback.hidden = true;
   content.setAttribute("aria-busy", "true");
   const button = content.querySelector("button.primary");
   if (button) button.disabled = true;
   try {
-    const response = await fetch(path, {
-      method: "POST",
-      body,
-      redirect: "error",
-      mode: "same-origin",
-    });
-    const doc = new DOMParser().parseFromString(
-      await response.text(),
-      "text/html",
-    );
-    const result = doc.getElementById("content");
-    if (!result) throw new Error("Unexpected response");
+    let { response, result } = await postForm(path, body);
+    // The Overview shortcut can only resume. Never forward an action or discard proof.
+    if (
+      opening &&
+      response.ok &&
+      path === "/api/v1/review/open" &&
+      document.getElementById("workspace-root")?.dataset.resume === "1"
+    ) {
+      const session = result
+        .querySelector("#unfinished")
+        ?.closest("form")
+        ?.querySelector('input[name="session"]')?.value;
+      if (session) {
+        ({ response, result } = await postForm(
+          "/review/submit",
+          new URLSearchParams({ session, resume: "1" }),
+        ));
+      } else {
+        const message = document.createElement("p");
+        message.textContent = "No pending statement discrepancies remain.";
+        result.prepend(message);
+      }
+    }
     if (!response.ok && !opening && response.status !== 410) {
       const mappings = content.querySelector("#mappings");
       if (mappings) {

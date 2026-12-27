@@ -38,6 +38,8 @@ import {
 } from "lucide-react";
 import {
   api,
+  pendingReview,
+  resuming,
   type Overview,
   type Transaction,
   type Schedule,
@@ -104,7 +106,11 @@ function Login() {
     mutationFn: (body: unknown) => api("login", body),
     onSuccess: () => {
       const dest = params.get("next");
-      location.replace(links.find(([url]) => url === dest)?.[0] ?? "/");
+      location.replace(
+        dest === pendingReview
+          ? pendingReview
+          : (links.find(([url]) => url === dest)?.[0] ?? "/"),
+      );
     },
   });
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -342,7 +348,7 @@ function Home({ d }: { d: Overview }) {
     ["Processing exceptions", failures, "/inbox"],
     ["Transactions to review", pending, "/inbox"],
     ["Recurring recommendations", d.schedules.length, "/inbox"],
-    ["Statement discrepancies", d.discrepancies, "/reconcile"],
+    ["Statement discrepancies", d.discrepancies, pendingReview],
   ] as const;
   return (
     <>
@@ -625,7 +631,7 @@ function Workspace() {
           })
         ).token;
       const { openEditor } = await import("./workspace");
-      await openEditor(el, key, receipt);
+      await openEditor(el, key, receipt, resuming);
     }
     start().catch((e) => setError(e.message));
   }, []);

@@ -1,6 +1,7 @@
 """Exercise the built Tally frontend over HTTPS with fake banking data."""
 
 import os
+import re
 import socket
 import subprocess
 import tempfile
@@ -33,6 +34,14 @@ def run(engine):
         )
         app = create(s)
 
+        headers = dict(
+            re.findall(
+                r'add_header ([\w-]+) "([^"]+)" always;',
+                Path("frontend/nginx.conf").read_text(),
+            )
+        )
+        assert headers["Referrer-Policy"] and headers["Content-Security-Policy"]
+
         @app.middleware("http")
         async def frontend(request, call_next):
             if request.method == "GET" and request.url.path in (
@@ -51,7 +60,8 @@ def run(engine):
                         "tally.svg"
                         if request.url.path == "/tally.svg"
                         else "index.html"
-                    )
+                    ),
+                    headers=headers,
                 )
             return await call_next(request)
 
@@ -142,6 +152,28 @@ def run(engine):
             )
             page.click("#content button.primary")
             check("#projection", "comparison")
+            page.goto(origin)
+            page.get_by_text("Statement discrepancies").click()
+            check("#find-row", "resumed")
+            assert not page.locator("input[name=files]").count()
+            assert page.locator(".choice select").count() == 1
+            assert (
+                s.store.run("select state from proposal where kind='missing'")[0][
+                    "state"
+                ]
+                == "inline"
+            )
+            page.locator(".choice select").select_option("keep")
+            page.get_by_text("Save selections").click()
+            page.get_by_text("Decisions saved", exact=False).wait_for()
+            page.reload()
+            page.get_by_text("No pending statement discrepancies remain.").wait_for()
+            page.wait_for_selector("input[name=files]")
+            page.context.clear_cookies()
+            page.goto(origin + "/reconcile?resume=1")
+            page.fill("[name=password]", "testing")
+            page.click("button.solid")
+            page.get_by_text("No pending statement discrepancies remain.").wait_for()
             page.goto(origin + "/receipts")
             check("#workspace", "receipt")
             page.goto(origin + "/inbox")

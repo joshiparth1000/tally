@@ -1,3 +1,5 @@
+export const pendingReview = "/reconcile?resume=1";
+export const resuming = location.pathname + location.search === pendingReview;
 export type Transaction = {
   id: string;
   version: string;
@@ -56,7 +58,10 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (response.status === 401 && path !== "login") {
-    location.replace("/login?next=" + encodeURIComponent(location.pathname));
+    location.replace(
+      "/login?next=" +
+        encodeURIComponent(resuming ? pendingReview : location.pathname),
+    );
     throw Error("Session expired");
   }
   const data = await response.json().catch(() => null);
