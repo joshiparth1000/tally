@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import access, actions, forms, insights, refunds
+from . import access, actions, forms, insights, oversight, refunds
 from .log import log
 from .metrics import metrics
 
@@ -270,6 +270,7 @@ def mount(app, s, wake):
         if values.get("integrity_failed"):
             alerts.append("Database integrity")
         return dict(
+            exceptions=oversight.exceptions(store),
             stats=stats,
             items=pending,
             schedules=schedules,
@@ -356,6 +357,7 @@ def mount(app, s, wake):
             wake()
         return {"saved": len(data.picks)}
 
+    oversight.mount(private, s)
     insights.mount(private, s, automatic)
     refunds.mount(private, s)
     api.include_router(private)

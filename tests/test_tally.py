@@ -285,3 +285,143 @@ def test_refunds(client):
     assert save("unlink", credit="b").is_success
     assert save("cancel").is_success
     assert not s.api.writes
+
+
+def test_oversight_auth_and_exceptions(client):
+    s, c = client
+    for path in ("coverage", "comparison/1", "automation"):
+        assert c.get("/api/v1/" + path).status_code == 401
+    s.store.run(
+        "insert into pattern(fingerprint,bank,kind,status) values('test','bank','purchase','investigate')"
+    )
+    s.store.run("insert into failed_job(kind,target) values('extract','def')")
+    assert {x["title"] for x in login(c)["exceptions"]} == {
+        "Suspended templates",
+        "Failed extraction",
+    }
+    path = "/api/v1/automation"
+    row = c.get(path).json()["rows"][0]
+    assert c.post(path, json=dict(row, action="pause")).is_success
+    assert c.post(path, json=dict(row, action="pause")).status_code == 409
+    row = c.get(path).json()["rows"][0]
+    assert row["paused"]
+    assert c.post(path, json=dict(row, action="resume")).is_success
+    assert s.store.pattern("test")["status"] == "investigate"
+    assert not s.store.run("select * from template_pause")
+
+
+def test_duplicate_projection(client):
+    from budget.receipt import today
+
+    s, c = client
+    login(c)
+    day = str(today())
+    s.store.run(
+        """update item set state='completed',outcome='simulated',payload=json_set(payload,'$.date',?)""",
+        (day,),
+    )
+    path = "/api/v1/comparison/1"
+
+    def result():
+        return c.get(path).json()
+
+    def status():
+        return c.get("/api/v1/coverage").json()[0]["items"][0]["status"]
+
+    def choose(action, **kw):
+        return c.post(path, json=dict(action=action, version=result()["version"], **kw))
+
+    assert status() == "Missing"
+    assert choose("include").is_success
+    assert status() == "Projected"
+    assert choose("undo").is_success
+    assert choose("exclude").is_success
+    assert status() == "Excluded"
+    assert choose("undo").is_success
+    tx = dict(
+        id="target", account="a", date=day, amount=-2800, imported_payee=TX["merchant"]
+    )
+    s.api.existing = [
+        tx,
+        dict(tx, id="child", is_child=True),
+        dict(tx, id="other", account="b"),
+    ]
+    assert status() == "Check match"
+    assert len(result()["candidates"]) == 1
+    assert choose("update", target="other").status_code == 409
+    stale = result()["version"]
+    tx["locked"] = True
+    assert (
+        c.post(
+            path, json=dict(version=stale, action="update", target="target")
+        ).status_code
+        == 409
+    )
+    assert choose("update", target="target").status_code == 409
+    tx["locked"] = False
+    assert choose("update", target="target").is_success
+    assert result()["changes"]["amount"] == -2599
+    assert choose("undo").is_success
+    assert choose("keep").is_success
+    assert choose("undo").is_success
+    assert choose("duplicate", target="target").is_success
+    tx.update(amount=-2599, imported_id=TX["imported_id"])
+    assert status() == "Changed"
+    assert choose("undo").is_success
+    assert status() == "Matched"
+    assert choose("keep").status_code == 409
+    assert not s.api.writes
+    s.store.mode = "live"
+    assert choose("correct").status_code == 403
+
+
+def test_correct_learn_and_forget(client):
+    from test_processor import REFS
+
+    from budget import policy
+
+    s, c = client
+    login(c)
+    s.store.run("update item set state='completed',outcome='simulated'")
+    path = "/api/v1/comparison/1"
+    before = c.get(path).json()
+    body = dict(
+        action="correct",
+        version=before["version"],
+        amount=-123,
+        merchant="Corrected",
+        day=TX["date"],
+        category="c",
+        learn=True,
+    )
+    assert c.post(path, json=dict(body, category="missing")).status_code == 400
+    assert c.post(path, json=body).is_success
+    assert c.post(path, json=body).status_code == 409
+    after = c.get(path).json()
+    assert after["source"] == before["source"] and after["changes"]["amount"] == -123
+    t = dict(TX)
+    refs = dict(REFS, categories=[dict(id="c", name="Grocery")], rules=[])
+    policy.category(t, refs, s.api, store=s.store)
+    assert t["category_source"] == "Remembered correction" and t["category"] is None
+    [rule] = c.get("/api/v1/automation").json()["rows"]
+    assert c.post("/api/v1/automation", json=dict(rule, action="forget")).is_success
+    assert not c.get("/api/v1/automation").json()["rows"]
+    assert c.post(
+        path, json=dict(action="undo", version=c.get(path).json()["version"])
+    ).is_success
+    assert c.get(path).json()["changes"] == {}
+    assert not s.api.writes
+
+
+def test_coverage_unavailable(client):
+    from budget.receipt import today
+
+    s, c = client
+    login(c)
+    s.store.run("update item set payload=json_set(payload,'$.date',?)", (str(today()),))
+
+    def down(*args):
+        raise ValueError("failed")
+
+    s.api.lookup = down
+    assert c.get("/api/v1/coverage").json()[0]["counts"] == {"Unavailable": 1}

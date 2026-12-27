@@ -646,3 +646,10 @@ summary {
   background: var(--green);
   color: white;
 }
+.candidate {
+  border-top: 1px solid #dde6e1;
+  padding-top: 14px;
+}
+.insight summary {
+  overflow-wrap: anywhere;
+}

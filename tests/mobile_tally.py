@@ -212,6 +212,31 @@ def run(engine):
             page.get_by_text("Approve", exact=True).first.click()
             page.wait_for_selector(".success")
             assert not s.store.pending(1)
+            s.store.run(
+                """update item set state='completed',outcome='simulated',payload=json_set(payload,'$.date',?) where id=1""",
+                (str(today()),),
+            )
+            s.store.run(
+                "insert into pattern(fingerprint,bank,kind,status,verified,observations,failures) values('sample','bank','purchase','investigate',0,2,1)"
+            )
+            page.goto(origin + "/inbox")
+            check("text=Suspended templates", "exceptions")
+            page.click("text=Suspended templates")
+            check("text=Bank templates", "rules")
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.get_by_role("button", name="Pause", exact=True).first.click()
+            page.get_by_role("button", name="Resume", exact=True).first.wait_for()
+            page.goto(origin + "/activity?tab=coverage")
+            check("summary", "coverage")
+            page.click("summary")
+            page.click("text=Correct transaction")
+            check("input[name=amount]", "correction")
+            page.fill("input[name=amount]", "-24.50")
+            page.click("text=Save dry-run correction")
+            page.wait_for_selector("text=After correction")
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.click("text=Discard projection")
+            page.wait_for_selector("text=Simulate missing import")
             page.click(".profile")
             page.get_by_text("Sign out", exact=True).click()
             page.wait_for_selector("[name=password]")

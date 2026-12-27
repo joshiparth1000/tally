@@ -149,7 +149,9 @@ class Service:
             observation = policy.enrich(self.store, parsed, observation, rows, refs)
             for candidate in rows:
                 if candidate["state"] != "skipped":
-                    policy.category(candidate, refs, self.api, self.store.limits)
+                    policy.category(
+                        candidate, refs, self.api, self.store.limits, store=self.store
+                    )
             stage = "save"
             self.store.save(mail, rows, observation)
             log("candidates_saved", count=len(rows), duration_ms=elapsed(start))

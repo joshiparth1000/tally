@@ -227,6 +227,8 @@ def mount(router, s, automatic):
     @router.post("/health/retry/{job}")
     def retry(job: int, data: Retry):
         dry_only()
+        if not 0 < job < 2**63:
+            raise HTTPException(400, "Invalid job.")
         with closing(store.connect()) as db, db:
             db.execute("begin immediate")
             row = db.execute(

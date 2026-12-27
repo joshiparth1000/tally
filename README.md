@@ -132,6 +132,14 @@ In dry run, scan up to 100 matching messages per bank over seven days including 
 
 **Activity → Refunds** compares cleared purchases and credits for a selected account over the last 365 days. Suggestions require the same normalized payee and a credit dated on or after purchase. Confirm each credit once. Partial credits may accumulate up to the purchase amount. Expected amounts include already confirmed credits. Local tables store transaction and account IDs and expected cents only. Review stale links if ledger entries change or leave the date range. Tracking never edits Actual.
 
+**Activity → Coverage** compares transactions extracted from notifications received over 30 days against Actual. The account lookup covers transaction dates within the past year and allows seven days on either side for posting. A single matching source identifier and amount counts as matched. Merchant similarities, ambiguous matches and possible tips (same sign, up to 40% difference within three days) require inspection. Missing means no candidate was found within those limits. It does not prove a transaction is missing from the bank or replace statement reconciliation. Use Health for messages that never reached extraction.
+
+**Check matches and corrections** is available in Coverage and transaction details. In dry run, confirming a duplicate, keeping both, adjusting an amount, simulating a missing entry, correcting fields or undoing a simulated import creates a reversible projection. A projection is a local record with a source reference and ledger snapshot digest. It leaves the original processor result, statement reconciliation, Gmail and Actual unchanged. Changed matches require another review. Use Discard projection to undo it. Protected ledger entries cannot receive projected amount updates. Live ledger editing is disabled.
+
+**Activity → Rules** shows active Actual rule count and links to Actual and local statement mappings. Pause or resume direct template processing, forget remembered approvals and remove category suggestions. Pausing uses normal model extraction and may incur model usage. Resuming cannot override validation. Opting into category learning during correction creates a suggestion for the original account and normalized merchant. Conflicting suggestions are ignored. Suggestions never approve transactions or change Actual rules.
+
+**Inbox** groups failed extractions, cleanup failures, unknown templates, suspended templates, missing account assignments and statement investigations with links to the relevant workflow.
+
 ## Transaction troubleshooting
 
 Use the read-only lookup inside the running processor. It returns private JSON to the operator, including merchant, signed amount in cents, category, account, review reason and decision. Keep that output out of public issues. Combine filters to narrow results.

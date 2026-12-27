@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS work(kind TEXT,target TEXT,lane TEXT,created REAL,due
 CREATE INDEX IF NOT EXISTS work_due ON work(lane,due);
 
 CREATE TABLE IF NOT EXISTS layout_sample(mail_ref TEXT PRIMARY KEY,bank TEXT,kind TEXT,fingerprint TEXT,candidates INTEGER,stamp REAL);
+CREATE TABLE IF NOT EXISTS template_pause(key TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS correction(item INTEGER PRIMARY KEY REFERENCES item(id),action TEXT NOT NULL,target TEXT,changes TEXT NOT NULL,ledger TEXT NOT NULL,account TEXT,merchant TEXT,category TEXT,learn INTEGER NOT NULL,revision INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS correction_merchant ON correction(account,merchant) WHERE learn=1;
 CREATE TABLE IF NOT EXISTS pattern_scan(id INTEGER PRIMARY KEY,stamp REAL);
 
 CREATE TABLE IF NOT EXISTS reliability(fingerprint TEXT,field TEXT,confirmed INTEGER,failures INTEGER,active INTEGER,PRIMARY KEY(fingerprint,field));

@@ -48,7 +48,7 @@ def clean_pages(encoded):
                 io.BytesIO(base64.b64decode(data, validate=True)), formats=["JPEG"]
             ) as img:
                 require(
-                    1 <= min(img.size) and max(img.size) <= 1600,
+                    min(img.size) >= 1 and max(img.size) <= 1600,
                     "Resize the image to 1600 pixels.",
                 )
                 buf = io.BytesIO()

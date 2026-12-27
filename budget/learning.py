@@ -163,6 +163,7 @@ class Learner:
         if (
             not old
             or old["status"] != "active"
+            or self.store.run("select 1 from template_pause where key=?", (key,))
             or (old["observations"] + 1) % (20 if old["verified"] >= 50 else 5) == 0
         ):
             return

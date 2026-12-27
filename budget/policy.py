@@ -231,7 +231,7 @@ def enrich(store, parsed, observation, rows, refs):
 DEFAULT_LIMITS = Limits()
 
 
-def category(t, refs, api, limits=DEFAULT_LIMITS):
+def category(t, refs, api, limits=DEFAULT_LIMITS, *, store=None):
     if "rules" not in refs:
         return
     t.pop("category", None)
@@ -282,6 +282,17 @@ def category(t, refs, api, limits=DEFAULT_LIMITS):
         or re.search(r"\b(transfer|autopay|payment|pymt)\b", raw, re.I)
     ):
         return
+    if store and store.mode == "dry-run" and not uncertain and norm(t["merchant"]):
+        suggestions = store.run(
+            "select distinct category from correction where learn=1 and account=? and merchant=?",
+            (t["account"], norm(t["merchant"])),
+        )
+        if len(suggestions) == 1 and suggestions[0]["category"] in cats:
+            t.update(
+                category_label=cats[suggestions[0]["category"]],
+                category_source="Remembered correction",
+            )
+            return
     try:
         examples = []
         for x in sorted(

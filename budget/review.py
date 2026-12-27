@@ -28,12 +28,11 @@ class Reviews:
             .split("/")[2]
             .split(":")[0]
         )
-        mid = (
+        return (
             hashlib.sha256((str(self.live) + identifier).encode()).hexdigest()
             + "@"
             + domain
         )
-        return mid
 
     def sent_copy(self, identifier):
         mid = self.message_id(identifier)

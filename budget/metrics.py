@@ -11,18 +11,18 @@ from .patterns import SUBJECTS
 
 def template_metrics(db):
     # Stable local slots bound cardinality. Never expose hashes or user-controlled labels.
-    rows = db.run("""select p.rowid slot,p.bank,p.kind,p.status,p.verified,
+    rows = db.run("""select p.rowid slot,p.bank,p.kind,case when pause.key is not null then 'paused' else p.status end status,p.verified,
         (select field from reliability r where r.fingerprint=p.fingerprint and r.failures>0
          and field!='merchant' order by failures desc,field limit 1) failed,
         exists(select 1 from observation o where o.fingerprint=p.fingerprint and external like '%imported_id%') identity_conflict,
         exists(select 1 from observation o join ledger_change l using(mid) where o.fingerprint=p.fingerprint) adjusted,
         exists(select 1 from observation o where o.fingerprint=p.fingerprint and raw_differences!='[]' and differences='[]') normalized
-        from pattern p where p.rowid between 1 and 64 order by p.rowid""")
+        from pattern p left join template_pause pause on pause.key=p.fingerprint where p.rowid between 1 and 64 order by p.rowid""")
     for row in rows:
         bank = row["bank"] if row["bank"] in SUBJECTS else "other"
         kind = row["kind"] if row["kind"] in SUBJECTS.get(bank, {}) else "unknown"
         status = row["status"]
-        if status not in ("learning", "active", "investigate", "disabled"):
+        if status not in ("learning", "active", "investigate", "disabled", "paused"):
             continue
         failed = row["failed"]
         if failed:
@@ -130,7 +130,8 @@ class Metrics(logging.Handler):
             "aligned_samples": "count(*) from observation where method='model' and external='[]' and differences='[]'",
             "ledger_changes": "count(distinct mid) from ledger_change",
             "replay_deferred": "count(*) from observation where replay_after>0",
-            "patterns_active": "count(*) from pattern where status='active'",
+            "patterns_active": "count(*) from pattern where status='active' and fingerprint not in (select key from template_pause)",
+            "patterns_paused": "count(*) from template_pause",
             "patterns_suspended": "count(*) from pattern where status in ('investigate','disabled')",
             "exemptions": "count(*) from exemption",
             "awaiting_evidence": "count(*) from observation where external is null and created>unixepoch()-2592000",

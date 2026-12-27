@@ -1,19 +1,11 @@
+import { Compare } from "./oversight";
+import { money, useData } from "./queries";
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { api } from "./api";
 
 const stamp = (v: number) =>
   v ? new Date(v * 1000).toLocaleString() : "No recent data";
-const money = (n: number) =>
-  (n / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
-function useData<T>(path: string, enabled = true) {
-  return useQuery({
-    queryKey: ["insights", path],
-    queryFn: () => api<T>(path),
-    enabled,
-    retry: false,
-  });
-}
 function Email({ id }: { id: string }) {
   return (
     <a
@@ -44,6 +36,7 @@ export function Evidence({ id }: { id: string }) {
               </div>
             ))}
           </dl>
+          <Compare id={id} />
           <div className="buttons">
             {data.email && <Email id={data.email} />}
             <a href="https://budget.pajos.us" target="_blank" rel="noreferrer">
