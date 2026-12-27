@@ -712,3 +712,27 @@ summary {
 .guide .candidate {
   margin-top: 12px;
 }
+.category-review {
+  overflow-wrap: anywhere;
+}
+.category-review small {
+  display: block;
+  color: var(--dim);
+  font-weight: 400;
+}
+.category-review .cat-history {
+  max-height: 18rem;
+  overflow: auto;
+}
+.category-review dt {
+  flex-shrink: 0;
+}
+.category-review .confirm-rule {
+  border: 1px solid #daa745;
+  background: #fffbeb;
+  padding: 1rem;
+  border-radius: 1rem;
+}
+.category-review .confirm-rule h3 {
+  font-weight: 700;
+}

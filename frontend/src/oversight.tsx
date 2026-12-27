@@ -1,3 +1,4 @@
+import { CategoryReview } from "./category-review";
 import { TemplateGuide } from "./template-guide";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -377,6 +378,7 @@ export function Automation() {
           Review remembered statement mappings →
         </a>
       </section>
+      <CategoryReview />
       {save.error && <p role="alert">{save.error.message}</p>}
       {[
         ["exemption", "Remembered approvals"],

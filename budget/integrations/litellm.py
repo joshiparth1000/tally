@@ -148,7 +148,7 @@ Email body:
         )
         return json.loads(result["choices"][0]["message"]["content"])
 
-    def suggest(self, merchant, categories, examples):
+    def suggest(self, merchant, categories, examples, *, direction):
         result = self.request(
             "POST",
             self.env["LITELLM_URL"].rstrip("/") + "/chat/completions",
@@ -169,6 +169,7 @@ Email body:
                                 merchant=merchant,
                                 categories=categories,
                                 previous_category_ids=examples,
+                                direction=direction,
                             )
                         ),
                     },

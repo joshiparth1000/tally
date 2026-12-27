@@ -72,6 +72,9 @@ class Fake:
     def trash_message(self, tid):
         self.writes.append(tid)
 
+    def category_preferences(self):
+        return True, set()
+
     def references(self):
         return REFS
 

@@ -138,8 +138,11 @@ def test_partial_upload_does_not_release_reviews(tmp_path):
 
 def test_unknown_rule_allows_suggestions_only():
     api = Mock()
+    api.category_preferences.return_value = (True, set())
     api.lookup.return_value = [
-        dict(date="2026-01-01", category="c", imported_payee=TX["merchant"])
+        dict(
+            date="2026-01-01", amount=-100, category="c", imported_payee=TX["merchant"]
+        )
     ] * 3
     api.suggest.return_value = {"category": "c", "confidence": 1}
     t = dict(TX)

@@ -13,7 +13,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import access, actions, exceptions, forms, insights, oversight, refunds
+from . import (
+    access,
+    actions,
+    category_review,
+    exceptions,
+    forms,
+    insights,
+    oversight,
+    refunds,
+)
 from .log import log
 from .metrics import metrics
 
@@ -21,6 +30,8 @@ COOKIE = "__Host-tally"
 DAY = 86400
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tally_session(id TEXT PRIMARY KEY, expires INTEGER, idle INTEGER, persist INTEGER);
+CREATE TABLE IF NOT EXISTS tally_category_scan(id INTEGER PRIMARY KEY, stamp INTEGER, updates INTEGER, issues INTEGER);
+CREATE TABLE IF NOT EXISTS tally_rule_confirmation(token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tally_failure(stamp INTEGER);
 CREATE TABLE IF NOT EXISTS refund_link(credit TEXT PRIMARY KEY, purchase TEXT NOT NULL, account TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS refund_expected(purchase TEXT PRIMARY KEY, account TEXT NOT NULL, amount INTEGER NOT NULL);
@@ -365,6 +376,7 @@ def mount(app, s, wake):
 
     exceptions.mount(private, s)
     oversight.mount(private, s)
+    category_review.mount(private, s, COOKIE)
     insights.mount(private, s, automatic)
     refunds.mount(private, s)
     api.include_router(private)

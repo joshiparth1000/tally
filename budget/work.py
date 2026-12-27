@@ -12,6 +12,7 @@ from .log import context, job, log, ref
 LANES = {
     "decision": "writer",
     "scan": "recurring",
+    "categories": "learn",
     "maintenance": "learn",
     "digest": "notice",
     "proposals": "writer",
@@ -104,6 +105,10 @@ class Queue:
             self.put("scout")
             if not ok:
                 raise RuntimeError("Incomplete discovery")
+        elif kind == "categories":
+            from .category_review import daily
+
+            daily(s)
         elif kind == "maintenance":
             self.maintain()
         elif kind == "scan":

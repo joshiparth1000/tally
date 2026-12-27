@@ -6,6 +6,7 @@ import time
 from datetime import date
 from statistics import median
 
+from . import category_rules
 from .config import Limits
 from .log import log
 from .patterns import digest
@@ -234,58 +235,55 @@ DEFAULT_LIMITS = Limits()
 def category(t, refs, api, limits=DEFAULT_LIMITS, *, store=None):
     if "rules" not in refs:
         return
-    t.pop("category", None)
-    suggestion = None
     t["category"] = None
+    t.pop("category_label", None)
+    t.pop("category_source", None)
     raw = t.get("imported_payee") or t["merchant"]
-    names = {p["id"]: p for p in refs["payees"]}
     cats = {
         x["id"]: x.get("name", "") for x in refs["categories"] if not x.get("hidden")
     }
-    uncertain = False
-    for rule in refs["rules"]:
-        if rule.get("actions") and all(
-            a.get("op") == "link-schedule" for a in rule["actions"]
-        ):
-            continue
-        conditions = rule.get("conditions", [])
-        if len(conditions) != 1 or conditions[0].get("field") != "imported_payee":
-            uncertain = True
-            continue
-        c = conditions[0]
-        op, v = c.get("op"), c.get("value")
-        if op == "oneOf" and isinstance(v, list):
-            match = norm(raw) in [norm(x) for x in v]
-        elif op == "contains" and isinstance(v, str):
-            match = norm(v) in norm(raw)
-        else:
-            uncertain = True
-            continue
-        if match:
-            for a in rule["actions"]:
-                if a.get("field") == "category":
-                    t["category_label"] = cats.get(a.get("value"), "Actual rule")
-                    t["category_source"] = "Actual rule"
-                    return
-                if a.get("field") != "payee" or names.get(a.get("value"), {}).get(
-                    "transfer_acct"
-                ):
-                    return
+    if not valid(t, refs) or not cats:
+        return
+    names = {p["id"]: p for p in refs["payees"]}
+    candidates = [
+        k
+        for k, p in names.items()
+        if (p.get("name") or "").strip().lower() == t["merchant"].strip().lower()
+    ]
+    match = category_rules.preview(
+        refs,
+        raw,
+        t["account"],
+        t["amount_cents"],
+        candidates[0] if len(candidates) == 1 else None,
+    )
+    uncertain = match.uncertain or len(candidates) > 1
+    if match.blocked or names.get(match.payee, {}).get("transfer_acct"):
+        return
+    if match.category:
+        if not uncertain and match.category in cats:
+            t.update(category_label=cats[match.category], category_source="Actual rule")
+        return
+    if re.search(r"\b(transfer|autopay|payment|pymt)\b", raw, re.I) or any(
+        p.get("transfer_acct")
+        and norm(p.get("name")) in (norm(raw), norm(t["merchant"]))
+        for p in names.values()
+    ):
+        return
+    if "category_preferences" not in refs:
+        refs["category_preferences"] = api.category_preferences()
+    enabled, allowed = refs["category_preferences"]
     if (
-        not valid(t, refs)
-        or not cats
-        or any(
-            p.get("transfer_acct")
-            and norm(p.get("name")) in (norm(raw), norm(t["merchant"]))
-            for p in names.values()
-        )
-        or re.search(r"\b(transfer|autopay|payment|pymt)\b", raw, re.I)
+        not enabled
+        or (match.payee and match.payee not in allowed)
+        or any(k not in allowed for k in candidates)
     ):
         return
     if store and store.mode == "dry-run" and not uncertain and norm(t["merchant"]):
         suggestions = store.run(
-            "select distinct category from correction where learn=1 and account=? and merchant=?",
-            (t["account"], norm(t["merchant"])),
+            """select distinct category from correction where learn=1 and account=? and merchant=?
+            and (json_extract(changes,'$.amount')>0)=?""",
+            (t["account"], norm(t["merchant"]), t["amount_cents"] > 0),
         )
         if len(suggestions) == 1 and suggestions[0]["category"] in cats:
             t.update(
@@ -294,26 +292,26 @@ def category(t, refs, api, limits=DEFAULT_LIMITS, *, store=None):
             )
             return
     try:
-        examples = []
-        for x in sorted(
-            api.lookup(t["account"], shift(t["date"], -365), shift(t["date"], -1)),
-            key=lambda x: x.get("date", ""),
-            reverse=True,
-        ):
-            if (
-                x.get("tombstone")
-                or x.get("transfer_id")
-                or x.get("category") not in cats
-                or x.get("date", "") >= t["date"]
-            ):
-                continue
-            if norm(raw) == norm(x.get("imported_payee")) or norm(
-                t["merchant"]
-            ) == norm(names.get(x.get("payee"), {}).get("name")):
-                examples.append(x["category"])
-                if len(examples) == 20:
-                    break
-        result = api.suggest(raw, cats, examples)
+        ledger = api.lookup(t["account"], shift(t["date"], -365), shift(t["date"], -1))
+        examples, ambiguous = category_rules.history(
+            t, ledger, match.payee, cats, raw, allowed
+        )
+        if examples is None:
+            return
+        uncertain = uncertain or ambiguous
+        if not uncertain and len(examples) >= 5:
+            t.update(
+                category=examples[0],
+                category_label=cats[examples[0]],
+                category_source="Consistent history",
+            )
+            return
+        result = api.suggest(
+            raw,
+            cats,
+            examples,
+            direction="inflow" if t["amount_cents"] > 0 else "outflow",
+        )
         suggestion = result["category"]
         score = result["confidence"]
         if (

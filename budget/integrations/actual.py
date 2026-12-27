@@ -1,3 +1,6 @@
+import httpx
+
+from ..log import log
 from .http import Transport, segment
 
 
@@ -27,6 +30,44 @@ class Actual(Transport):
             raise ValueError("Actual response missing data")
         return value.get("data")
 
+    def category_preferences(self):
+        # The bridge exposes read-only ActualQL selects over POST. Never accept
+        # a query from the browser or relax the general dry-run write barrier.
+        def select(query):
+            data = self.request(
+                "POST",
+                self.base + "/run-query",
+                headers={
+                    self.env.get("ACTUAL_HEADER", "X-API-KEY"): self.env["ACTUAL_KEY"]
+                },
+                json={"ActualQLquery": query},
+            ).get("data")
+            if not isinstance(data, list):
+                raise ValueError("Missing category preferences")
+            return data
+
+        try:
+            setting = select(
+                dict(
+                    table="preferences",
+                    select=["id", "value"],
+                    filter={"id": "learn-categories"},
+                )
+            )
+            if setting and str(setting[0]["value"]).lower() != "true":
+                return False, set()
+            flags = select(dict(table="payees", select=["id", "learn_categories"]))
+            return True, {p["id"] for p in flags if p["learn_categories"] is True}
+        except (
+            httpx.HTTPError,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+        ) as exc:
+            log("category_preferences_unavailable", error=type(exc).__name__)
+            return None, set()
+
     def references(self):
         refs = {
             key: self.actual("/" + key) for key in ("accounts", "payees", "categories")
@@ -40,3 +81,17 @@ class Actual(Transport):
             "/accounts/" + segment(account) + "/transactions",
             params={"since_date": start, "until_date": end},
         )
+
+    def save_category_rule(self, rule):
+        # Owner confirmation only. The generic Actual adapter still rejects
+        # every non-GET in dry-run, including transaction and rule writes.
+        response = self.request(
+            "PATCH" if "id" in rule else "POST",
+            self.base + "/rules" + ("/" + segment(rule["id"]) if "id" in rule else ""),
+            headers={
+                self.env.get("ACTUAL_HEADER", "X-API-KEY"): self.env["ACTUAL_KEY"]
+            },
+            json={"rule": rule},
+        )
+        if response.get("error") or not response.get("data"):
+            raise ValueError("Rule save unconfirmed")

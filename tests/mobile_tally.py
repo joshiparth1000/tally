@@ -13,6 +13,7 @@ import uvicorn
 from fastapi.responses import FileResponse
 from playwright.sync_api import sync_playwright
 from starlette.staticfiles import StaticFiles
+from test_category_review import sample
 from test_processor import TX, build
 
 from budget.access import issue
@@ -233,7 +234,30 @@ def run(engine):
             page.wait_for_selector("text=Monitoring continues")
             page.goto(origin + "/activity?tab=exceptions")
             page.wait_for_selector("text=Keep learning automatically")
+            original = s.api.references
+            refs, rows = sample()
+            s.api.references = lambda: refs
+            s.api.existing = rows
+            s.api.category_preferences = lambda: (True, {"p"})
+            saved = []
+            s.api.save_category_rule = saved.append
             page.goto(origin + "/activity?tab=rules")
+            page.locator("summary", has_text="Suggested rules · 1").click()
+            page.locator("summary", has_text="Some Shop").click()
+            check("text=Review rule", "category-evidence")
+            page.get_by_role("button", name="Review rule", exact=True).click()
+            check(".confirm-rule", "category-confirm")
+            assert not saved
+            page.locator(".confirm-rule").get_by_text("Cancel").click()
+            assert not saved
+            page.locator("summary", has_text="Suggested rules · 1").click()
+            page.locator("summary", has_text="Some Shop").click()
+            page.get_by_role("button", name="Review rule", exact=True).click()
+            page.get_by_role("button", name="Create rule in Actual", exact=True).click()
+            page.wait_for_selector("text=Rule saved in Actual")
+            assert len(saved) == 1
+            s.api.existing = []
+            s.api.references = original
             check("text=Bank templates", "rules")
             page.locator("summary", has_text="How this template works").first.click()
             check("text=Example email", "guide")

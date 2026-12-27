@@ -184,8 +184,9 @@ def test_category_gates():
     assert t["category_source"] == "Actual rule" and t["category"] is None
     api.suggest.assert_not_called()
     refs["rules"] = []
+    api.category_preferences.return_value = (True, set())
     api.lookup.return_value = [
-        dict(date="2026-03-01", category="c", imported_payee="Some Shop")
+        dict(date="2026-03-01", amount=-100, category="c", imported_payee="Some Shop")
     ] * 3
     api.suggest.return_value = dict(category="c", confidence=0.96)
     t = dict(TX)

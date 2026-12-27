@@ -25,5 +25,17 @@ def configure_jobs(service):
             coalesce=True,
             max_instances=1,
         )
+    if service.api.env.get("TALLY_PASSWORD"):
+        scheduler.add_job(
+            queue.put,
+            "cron",
+            args=["categories"],
+            hour=4,
+            minute=15,
+            id="categories",
+            misfire_grace_time=None,
+            coalesce=True,
+            max_instances=1,
+        )
     scheduler.add_job(queue.renew, "interval", seconds=30, id="renew", timezone=ZONE)
     return scheduler, queue
