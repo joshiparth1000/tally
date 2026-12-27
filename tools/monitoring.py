@@ -42,7 +42,7 @@ def generate():
             ),
             (
                 "Processor logs",
-                '{namespace="automation",pod=~"actual-budget-processor-.+"} | json',
+                '{namespace="automation",pod=~"(actual-budget-processor|tally-backend)-.+"} | json',
             ),
         ]
     ):
@@ -212,7 +212,7 @@ def generate():
                 expr=expr,
                 **{"for": delay},
                 labels=dict(
-                    service="actual-budget-processor",
+                    service="tally-backend",
                     severity="critical" if len(rules) < 9 else "warning",
                 ),
                 annotations={"summary": "Actual Budget processor · " + name},

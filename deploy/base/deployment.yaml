@@ -2,18 +2,18 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   namespace: automation
-  name: actual-budget-processor
+  name: tally-backend
 spec:
   replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      app: actual-budget-processor
+      app: tally-backend
   template:
     metadata:
       labels:
-        app: actual-budget-processor
+        app: tally-backend
     spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 210
@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: processor
-          image: ghcr.io/joshiparth1000/actual-budget-processor:sha-5fd0d02c398e5795214ff16ff51d32ac7dfa31cd@sha256:57a7c1eafe0cc5edee16ba94731a65ffb33bbbf013f54995ac95731b963dcfeb
+          image: ghcr.io/joshiparth1000/tally-backend:sha-b8ecd295bb779b29a9e39139805431c8d654165f@sha256:ecddc16d5529d33899e8882c24194f00cf6cce043c5c6db0b1f2c55e93cc8a7d
           envFrom:
             - secretRef:
                 name: actual-budget-processor
@@ -38,7 +38,16 @@ spec:
                   key: password
             - name: LITELLM_URL
               value: http://litellm.litellm.svc.cluster.local:4000/v1
+            - name: TALLY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: actualbudget-api-secrets
+                  key: password
             - name: PUBLIC_URL
+              value: https://tally.pajos.us
+            - name: MESSAGE_ID_ORIGIN
+              value: https://budget-review.pajos.us
+            - name: LEGACY_REVIEW_URL
               value: https://budget-review.pajos.us
             - name: SCHEDULER_ENABLED
               value: "false"
@@ -100,10 +109,10 @@ metadata:
     k8s.grafana.com/metrics.path: "/metrics"
     k8s.grafana.com/metrics.portName: "http"
   namespace: automation
-  name: actual-budget-processor
+  name: tally-backend
 spec:
   selector:
-    app: actual-budget-processor
+    app: tally-backend
   ports:
     - name: http
       port: 80

@@ -7,7 +7,7 @@ patches:
       apiVersion: apps/v1
       kind: Deployment
       metadata:
-        name: actual-budget-processor
+        name: tally-backend
         namespace: automation
       spec:
         template:

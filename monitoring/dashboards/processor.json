@@ -567,7 +567,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{namespace=\"automation\",pod=~\"actual-budget-processor-.+\"} | json"
+          "expr": "{namespace=\"automation\",pod=~\"(actual-budget-processor|tally-backend)-.+\"} | json"
         }
       ]
     },

@@ -1,10 +1,18 @@
-# Actual Budget processor
+# Tally
 
 Port of the active **ActualBudget Import Transaction** n8n workflow. [PARITY.md](PARITY.md) maps all 108 nodes and outputs. The checked-in manifest defaults to scheduling disabled. The running deployment can override this.
 
+## Tally on the web
+
+Tally is a single-owner companion to Actual Budget. The React frontend in `frontend/` and the FastAPI processor in `budget/` run in separate deployments behind one HTTPS host. The five destinations are Overview, Inbox, Reconcile, Receipts and Activity. The processor owns all calculations, review state and database writes. The frontend packages the shared receipt and statement editors. The scoped email views and dashboard use the same decision rules.
+
+Sign in at `/` with the Actual Budget server password. The backend reads `TALLY_PASSWORD` from the same `actualbudget-api-secrets/password` Secret reference as the Actual adapter in this cluster. Verify that mapping before installing elsewhere. No credentials are embedded in frontend assets. Rotate the shared credential and restart affected services together. Changing it invalidates previous dashboard sessions. Treat disclosure as affecting both applications. The single-login throttle applies globally. Normal sessions expire after 30 minutes idle or 24 hours total. Remembered sessions last up to 30 days. Secure host-only cookies and an origin check protect dashboard actions. Email links only open the specific review and never sign the browser into Tally.
+
+The home page displays observed integration failures and the last successful Gmail poll. These are passive indicators, not live integration probes. Activity is searchable by merchant, transaction date or processing result. The weekly totals use the last seven days of received messages. Pending counts cover all dates.
+
 ## Runtime
 
-Use one Python process, one replica and a persistent writable /data volume. The included Deployment uses Recreate, a ClusterIP Service, a PVC and the existing automation namespace. The deployment manifest pins a tested GHCR build and keeps scheduling disabled until Gmail is configured. GitHub Actions tests pull requests and publishes application changes on main as latest and sha-<commit>. Rollouts are explicit. Verify anonymous access before applying deployment.yaml. The image contains the Python source, prompt and bank filters. Keep personal configuration, OAuth tokens and financial records outside the build context. The companion review-ingress.yaml routes the review, edit and upload paths on a dedicated review host. Keep it separate from Actual Budget, whose root service worker can intercept navigation to webhook URLs. The old host retains the two server routes for previously issued links. The app sends no transaction-completion emails. Monitoring lives in Grafana.
+Use one Python process, one replica and a persistent writable /data volume. The included Deployment uses Recreate, a ClusterIP Service, a PVC and the existing automation namespace. The deployment manifest pins a tested GHCR build and keeps scheduling disabled until Gmail is configured. GitHub Actions tests pull requests and publishes application changes on main as latest and sha-<commit>. Rollouts are explicit. Verify anonymous access before applying deployment.yaml. The image contains the Python source, prompt and bank filters. Keep personal configuration, OAuth tokens and financial records outside the build context. The companion review-ingress.yaml routes the public pages to Nginx and only the required API, asset and callback paths to the processor. Keep it separate from Actual Budget, whose root service worker can intercept navigation to webhook URLs. The old host retains the two server routes for previously issued links. The app sends no transaction-completion emails. Monitoring lives in Grafana.
 
 | Setting | Meaning |
 |---|---|
@@ -22,11 +30,11 @@ Use one Python process, one replica and a persistent writable /data volume. The 
 | CATEGORY_CONFIDENCE_PERCENT | Default 95, range 95–100. |
 | DATA_DIR | SQLite directory, default /data. Protect the database and WAL as financial data. |
 
-Route GET /webhook/activebudget-review-confirm and POST /webhook/activebudget-review-decision through TLS. Only the dedicated review host also exposes /reconcile, /review and /review/submit. The old /upload and /access links redirect to the new pages. Previously opened forms can still submit to their original endpoints. Keep health and metrics endpoints internal. Suppress query strings and request bodies in proxy logs. GET serves the auto-submitting form. POST accepts one signed decision while the review is pending. JavaScript-capable scanners or anyone with the link may still submit a decision. The service has no separate approval login. Existing n8n links belong to n8n and must finish there before cutover.
+Route GET /webhook/activebudget-review-confirm and POST /webhook/activebudget-review-decision through TLS. Tally serves /reconcile, /review and /review/submit. The old /upload and /access links redirect to the new pages. Previously opened forms can still submit to their original endpoints. Keep health and metrics endpoints internal. Suppress query strings and request bodies in proxy logs. GET serves the auto-submitting form. POST accepts one signed decision while the review is pending. JavaScript-capable scanners or anyone with the link may still submit a decision. The service has no separate approval login. Existing n8n links belong to n8n and must finish there before cutover.
 
 ## Passwordless access
 
-Visit `/reconcile` on the review host to request a single-use link. Only REVIEW_TO can receive the email. The service permits one request per minute and five per rolling hour. Upload links expire in 15 minutes. Edit & Approve links in review messages expire after REVIEW_DAYS (default seven days) or when the review is resolved or deferred. Treat these links like passwords. Anyone who has the link can use it.
+Visit `/reconcile` to compare a statement directly after signing in. For legacy upload link requests only REVIEW_TO can receive the email. The service permits one request per minute and five per rolling hour. Upload links expire in 15 minutes. Edit & Approve links in review messages expire after REVIEW_DAYS (default seven days) or when the review is resolved or deferred. Treat these links like passwords. Anyone who has the link can use it.
 
 Open the email link to go directly to the edit, upload or grouped review form. Opening a form never approves a transaction. Edit & Approve shows the original account, merchant, date and amount. Choose Expense or Income, enter a positive amount, then approve the changes. Validation errors keep the form available for correction. The browser removes the secret from the URL fragment and exchanges it via POST. The resulting form works once for 15 minutes. SQLite stores only hashes of these credentials. Use the configured HTTPS origin and preserve the Origin header. Turn off email link rewriting and request body logging.
 
@@ -66,7 +74,7 @@ At 08:15 Phoenix time the service checks Actual schedules for missed observation
 
 ## Receipt splits
 
-Open `/receipts` on the review host to request a single-use link at the configured review mailbox. Open it within 15 minutes. Sessions expire after 15 minutes of inactivity or one hour in total. Approval and cancellation end the session and queue the verified receipt-link email for Gmail Trash. Scheduled cleanup also removes read or unread inbox copies after an unopened link or active session expires. Archived messages are left alone. A session permits five model requests including retries. Manual entry remains available after the limit.
+Open `/receipts` to start directly after signing in. Previously issued email links are valid for 15 minutes. Sessions expire after 15 minutes of inactivity or one hour in total. Approval and cancellation end the session and queue the verified receipt-link email for Gmail Trash. Scheduled cleanup also removes read or unread inbox copies after an unopened link or active session expires. Archived messages are left alone. A session permits five model requests including retries. Manual entry remains available after the limit.
 
 Select an existing cleared USD purchase or start with a receipt. Use the camera, choose up to five pages of JPEG, PNG, HEIC or PDF for one receipt, or enter items manually. Crop, mask and review each page locally. Extraction sends prepared images and visible category names through the configured proxy to OpenAI. Manual entry skips the model. Check the match, item categories, adjustments and final totals before approval. The processor rechecks the transaction and visible categories before saving.
 
@@ -99,7 +107,8 @@ The tool reports aggregate differences, one-sided records, ambiguous baselines a
     uv run --frozen ruff check .
     uv run --frozen ruff format --check .
     uv run --frozen vulture budget tools --min-confidence 80
-    docker build -t actual-budget-processor:0.1.0 .
+    docker build -t tally-backend .
+    docker build -f frontend/Dockerfile -t tally-frontend .
 
 The local test suite uses mock services and synthetic emails. Six historical candidates from five n8n executions matched on routing and compared fields using saved model outputs. No production fixtures are included. The sample contained four imports and two reviews. It did not exercise every path. Dry-run deployment checks have verified Gmail access, delivery of grouped recommendations, the public review route, Actual reference reads and rejection of invalid webhook requests. The processor has recorded simulated decisions. These checks do not establish full routing parity, model accuracy or successful live budget writes.
 
@@ -115,12 +124,12 @@ Implementation differences include signed action-specific links, stricter date a
 
 Use the read-only lookup inside the running processor. It returns private JSON to the operator, including merchant, signed amount in cents, category, account, review reason and decision. Keep that output out of public issues. Combine filters to narrow results.
 
-    kubectl -n automation exec deploy/actual-budget-processor -- python -m budget.trace --item 42
-    kubectl -n automation exec deploy/actual-budget-processor -- python -m budget.trace --merchant "Sample Shop" --date 2026-01-01 --cents -2599
+    kubectl -n automation exec deploy/tally-backend -- python -m budget.trace --item 42
+    kubectl -n automation exec deploy/tally-backend -- python -m budget.trace --merchant "Sample Shop" --date 2026-01-01 --cents -2599
 
 Use mail_ref to find all events for one Gmail message, trace_id for a single transaction, and run_id for one job. Events before extraction belong to the whole email. Shared import attempts list the affected item IDs. Pod logs omit amounts, merchant names, full message IDs, raw prompts, model responses, review links and credentials. The saved_transaction summary comes from the persistent record. Older transactions can return no_detailed_trace. Detailed message events are pruned after 30 days on subsequent trace writes. The existing transaction and audit records have separate lifetimes.
 
-    kubectl -n automation logs deploy/actual-budget-processor --since=24h | jq -c 'select(.item == 42 or .event == "job_failed" or .outcome == "with_errors")'
+    kubectl -n automation logs deploy/tally-backend --since=24h | jq -c 'select(.item == 42 or .event == "job_failed" or .outcome == "with_errors")'
 
 A job finishing with errors may still have recovered. Look for model_failed followed by model_validated, the duplicate_check counts, routing reason, verification attempts and final state_changed. Request durations and model durations overlap. Token counts are available when the upstream model reports usage.
 
@@ -160,9 +169,15 @@ The Service advertises the internal Prometheus endpoint to Alloy. Keep `/metrics
 
 ### Deployment and verification
 
+Build the UI with `cd frontend && npm ci --ignore-scripts && npm run build`. Run `PYTHONPATH=.:tests uv run --frozen --with playwright python tests/mobile_tally.py` from the repository root with Chromium, WebKit and OpenSSL installed. GitHub Actions tests both clients and publishes two GHCR images. Verify anonymous pulls and pin both digests before rollout.
+
+For the first migration, back up the database and test the copy. Apply `deploy/frontend.yaml`. Stop the old processor and wait for its pod to exit before starting Tally. Never run two processors on this PVC. Preserve the original PVC and Kubernetes secrets. Apply the running overlay, then `review-ingress.yaml`. Check the login page, API authentication, dry-run mode, queue, data counts and polling. To roll back, stop Tally first, restore the prior ingress and restart the old deployment with the same PVC. The Tally session tables are additive. Only restore a snapshot if the database is damaged, after accounting for intervening transactions.
+
+`LEGACY_REVIEW_URL` allows pending links from the prior host through the transition. Its GET pages redirect to Tally while old signed callbacks and already-open forms can finish. Retire that host and setting once outstanding links expire. `MESSAGE_ID_ORIGIN` preserves Gmail message deduplication across the rename.
+
 Use `kubectl apply -k deploy/running` for the scheduled dry-run processor. The staging overlay disables workers. Both target the same workload, so applying staging stops scheduling. The running overlay sets SCHEDULER_REQUIRED=true so readiness fails if scheduling is disabled. Verify the effective configuration with
 
-    kubectl -n automation get deployment actual-budget-processor -o json | python tools/check_deployment.py running
+    kubectl -n automation get deployment tally-backend -o json | python tools/check_deployment.py running
 
 Check scheduler_enabled, never_polled, approval_age_seconds, oldest_pending_notice_seconds, held_deposits and expired_schedules under the budget_processor_ prefix. The last successful poll timestamp starts at zero.
 

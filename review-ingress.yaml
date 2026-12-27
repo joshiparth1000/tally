@@ -14,7 +14,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: actual-budget-processor
+                name: tally-backend
                 port:
                   number: 80
           - &decision
@@ -22,7 +22,7 @@ spec:
             pathType: Exact
             backend:
               service:
-                name: actual-budget-processor
+                name: tally-backend
                 port:
                   number: 80
           - <<: *confirm
@@ -41,6 +41,29 @@ spec:
           - <<: *confirm
             path: /receipts
             pathType: Prefix
+    - host: tally.pajos.us
+      http:
+        paths:
+          - *confirm
+          - *decision
+          - <<: *confirm
+            path: /api/v1
+            pathType: Prefix
+          - <<: *confirm
+            path: /review/submit
+          - <<: *confirm
+            path: /receipts/heic.mjs
+          - <<: *confirm
+            path: /receipts/pdf.mjs
+          - <<: *confirm
+            path: /receipts/worker.mjs
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tally-frontend
+                port:
+                  number: 80
     # Preserve previously issued links for clients without the Actual service worker.
     - host: budget.pajos.us
       http:

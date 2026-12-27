@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: automation
+  name: tally-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tally-frontend
+  template:
+    metadata:
+      labels:
+        app: tally-frontend
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: frontend
+          image: ghcr.io/joshiparth1000/tally-frontend:sha-b8ecd295bb779b29a9e39139805431c8d654165f@sha256:1226e827c32798afc5db1be6a9181e69c7f2e520fd7ab5d3b0c1d3a3fd1188ad
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 96Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: automation
+  name: tally-frontend
+spec:
+  selector:
+    app: tally-frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
