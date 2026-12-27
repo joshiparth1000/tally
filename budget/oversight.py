@@ -10,7 +10,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from . import forms, rules
+from . import forms, rules, template_guide
 from .log import log
 from .receipt import today
 from .statement_merchants import native_aliases
@@ -46,7 +46,7 @@ def controls(db):
     for kind, sql in [
         (
             "template",
-            """select fingerprint key,bank||' · '||kind label,status,observations,verified,failures,last_seen stamp,exists(select 1 from template_pause where key=fingerprint) paused from pattern order by last_seen desc""",
+            """select fingerprint key,bank,kind,rule,status,observations,verified,failures,last_seen stamp,exists(select 1 from template_pause where key=fingerprint) paused from pattern order by last_seen desc""",
         ),
         (
             "exemption",
@@ -58,7 +58,14 @@ def controls(db):
         ),
     ]:
         for r in db.execute(sql):
-            yield dict(r, kind=kind)
+            data = dict(r)
+            if kind == "template":
+                data.update(
+                    label=template_guide.title(r), direct=template_guide.automatic(r)
+                )
+                del data["rule"]
+                del data["bank"]
+            yield dict(data, kind=kind)
 
 
 def version(s, obj):
@@ -381,6 +388,14 @@ def mount(router, s):
     @router.post("/comparison/{item}")
     def decide(item: int, data: Edit):
         return save(s, item, data)
+
+    @router.get("/automation/templates/{key}")
+    def template(key: str):
+        return template_guide.guide(store, key)
+
+    @router.post("/automation/templates/{key}/compare")
+    def layouts(key: str):
+        return template_guide.compare_layouts(s, key)
 
     @router.get("/automation")
     def automation():

@@ -107,7 +107,7 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()[:24]
 
 
-def identify(mail):
+def identify(mail, *, layout=None):
     bank = BANKS.get(parseaddr(mail.get("sender", ""))[1].lower())
     if not bank:
         return
@@ -132,6 +132,10 @@ def identify(mail):
         .strip()
     )
     labels = "|".join(LABEL.findall(body)[:80]).lower()
+    if layout is not None:
+        layout.update(
+            labels=labels.split("|") if labels else [], tags=parser.tags[:120]
+        )
     key = digest(f"v1/{bank}/{shape}/{labels}/{parser.tags[:120]}")
     return bank, kind, key, body
 
@@ -165,12 +169,16 @@ def candidate(suffix, date, merchant, amount, sign, reference=None):
     )
 
 
+def valid_layout(rule):
+    return (
+        isinstance(rule, dict)
+        and rule.keys() == PROPOSAL.keys()
+        and all(rule[k] in options for k, options in PROPOSAL.items())
+    )
+
+
 def learned(text, rule):
-    if (
-        not isinstance(rule, dict)
-        or rule.keys() != PROPOSAL.keys()
-        or any(rule[k] not in options for k, options in PROPOSAL.items())
-    ):
+    if not valid_layout(rule):
         raise ValueError("invalid rule")
 
     def field(name, pattern):

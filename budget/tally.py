@@ -285,9 +285,12 @@ def mount(app, s, wake):
         q: str = "",
         before: int = 0,
         merchant: int = 0,
+        transaction: int = 0,
         view: Literal["all", "automatic", "processed"] = "all",
     ):
-        if len(q) > 120 or not 0 <= before < 2**63 or not 0 <= merchant < 2**63:
+        if len(q) > 120 or not all(
+            0 <= n < 2**63 for n in (before, merchant, transaction)
+        ):
             raise HTTPException(400)
         clause = {
             "all": "",
@@ -295,6 +298,9 @@ def mount(app, s, wake):
             "automatic": f"and {completed} and {automatic}",
         }[view]
         args = (before, before, q.strip())
+        if transaction:
+            clause += " and i.id=?"
+            args += (transaction,)
         if merchant:
             clause += " and i.state='completed' and exists(select 1 from item sample where sample.id=? and sample.account is i.account and sample.merchant=i.merchant)"
             args += (merchant,)

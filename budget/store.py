@@ -550,15 +550,17 @@ class Store:
         log("pattern_writer_comparison", pattern=row[0], differences=diff)
         log("pattern_validation", **validation)
 
+    TEMPLATE_HISTORY = """select o.created,o.differences,o.external,o.method,
+        (select count(*) from item i where i.mid=o.mid) n
+        from observation o where fingerprint=? and created>coalesce(
+            (select stamp from learning_reset r where r.fingerprint=o.fingerprint),-1)
+        order by created desc,rowid desc limit 250"""
+
     def refresh_pattern(self, db, key):
         kind = db.execute(
             "select kind from pattern where fingerprint=?", (key,)
         ).fetchone()[0]
-        observations = db.execute(
-            """select differences,external,method,(select count(*) from item i where i.mid=o.mid) n
-            from observation o where fingerprint=? and created>coalesce((select stamp from learning_reset r where r.fingerprint=o.fingerprint),-1) order by created desc,rowid desc limit 250""",
-            (key,),
-        ).fetchall()
+        observations = db.execute(self.TEMPLATE_HISTORY, (key,)).fetchall()
         scores = field_scores(kind, reversed(observations))
         db.executemany(
             "insert or replace into reliability values(?,?,?,?,?)",

@@ -217,7 +217,7 @@ def run(engine):
                 (str(today()),),
             )
             s.store.run(
-                "insert into pattern(fingerprint,bank,kind,status,verified,observations,failures) values('sample','bank','purchase','investigate',0,2,1)"
+                "insert into pattern(fingerprint,bank,kind,status,verified,observations,failures) values('sample','chase','purchase','investigate',0,2,1)"
             )
             page.goto(origin + "/inbox")
             s.api.explain_exception = lambda evidence: dict(
@@ -235,6 +235,10 @@ def run(engine):
             page.wait_for_selector("text=Keep learning automatically")
             page.goto(origin + "/activity?tab=rules")
             check("text=Bank templates", "rules")
+            page.locator("summary", has_text="How this template works").first.click()
+            check("text=Example email", "guide")
+            page.wait_for_selector("text=Validation progress")
+            page.locator("summary", has_text="How this template works").first.click()
             page.once("dialog", lambda dialog: dialog.accept())
             page.get_by_role("button", name="Pause", exact=True).first.click()
             page.get_by_role("button", name="Resume", exact=True).first.wait_for()

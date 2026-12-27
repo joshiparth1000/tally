@@ -30,6 +30,9 @@ THRESHOLD = {
 }
 
 
+SUMMARY_ROWS = 25
+
+
 def field_scores(kind, observations):
     """Only model-checked, externally confirmed examples can promote a field."""
     scores = {f: {"confirmed": 0, "failures": 0, "rows": 0} for f in FIELDS}
@@ -51,7 +54,7 @@ def field_scores(kind, observations):
                 score["rows"] += obs["n"]
     for score in scores.values():
         score["active"] = score["confirmed"] >= THRESHOLD.get(kind, 10) and (
-            kind != "summary" or score["rows"] >= 25
+            kind != "summary" or score["rows"] >= SUMMARY_ROWS
         )
         if score["active"]:
             score["failures"] = 0

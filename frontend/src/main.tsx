@@ -246,7 +246,7 @@ function Timeline({ id }: { id: string }) {
   );
 }
 function Row({ t }: { t: Transaction }) {
-  const [open, set] = useState(false);
+  const [open, set] = useState(params.get("transaction") === t.id);
   const incoming = (t.amount ?? 0) > 0;
   return (
     <div className="entry">
@@ -331,14 +331,16 @@ function Activity() {
 function Transactions() {
   const [q, search] = useState(""),
     [cursor, set] = useState<number[]>([]);
+  const transaction = params.get("transaction") || "0";
   const merchant = params.get("merchant") || "0";
   const view = params.get("view") ?? "all";
   const { data, error } = useQuery({
-    queryKey: ["activity", merchant, q, view, cursor.at(-1)],
+    queryKey: ["activity", transaction, merchant, q, view, cursor.at(-1)],
     queryFn: () =>
       api<{ items: Transaction[]; more: boolean }>(
         "activity?" +
           new URLSearchParams({
+            transaction,
             merchant,
             view,
             q,
@@ -368,7 +370,7 @@ function Transactions() {
             }}
           />
         </label>
-        {(view !== "all" || merchant !== "0") && (
+        {(transaction !== "0" || view !== "all" || merchant !== "0") && (
           <a href="/activity">Clear filter</a>
         )}
       </div>

@@ -594,3 +594,104 @@ def test_explanation_budget_stop():
         with pytest.raises(httpx.HTTPStatusError):
             api.explain_exception({"issue": "template"})
     assert calls == ["/v1/chat/completions"]
+
+
+def test_template_examples_follow_parsers():
+    import json
+
+    from budget import patterns, template_guide
+
+    assert set(template_guide.EXAMPLES) == {
+        (bank, kind) for bank, kinds in patterns.SUBJECTS.items() for kind in kinds
+    }
+    for (bank, kind), (_, direction, sample, _) in template_guide.EXAMPLES.items():
+        transactions = patterns.parse(bank, kind, sample, "2026-05-10T10:45:00")
+        assert all(t["date"] == "2026-05-10" for t in transactions)
+        assert [t["amount_cents"] for t in transactions] == (
+            [10000, -1250]
+            if kind == "summary"
+            else [10000]
+            if kind == "payroll"
+            else [1250]
+            if direction == "Money in"
+            else [-1250]
+        )
+    rule = dict(
+        direction="purchase",
+        merchant="Payee",
+        suffix="Account",
+        date="Date",
+        amount="Total",
+    )
+    row = dict(bank="wells", kind="unknown", rule=json.dumps(rule))
+    _, _, sample, description, method = template_guide.description(row)
+    assert "Payee" in description and method == "Learned labels"
+    assert patterns.learned(sample, rule)[0]["amount_cents"] == -1250
+    assert (
+        template_guide.description(dict(row, rule='{"amount":"injected"}'))[-1]
+        == "Model only"
+    )
+
+
+def test_template_guide(client):
+    from budget import patterns
+
+    s, c = client
+    path = "/api/v1/automation/templates/"
+    assert c.get(path + "missing").status_code == 401
+    login(c)
+    assert c.get(path + "missing").status_code == 404
+    fixtures = {}
+    keys = []
+    for index, mid in enumerate(["abc", "def"]):
+        mail = dict(
+            sender="alerts@notify.wellsfargo.com",
+            subject="Your account update is here",
+            html="<table><tr><td>account ...1234 Withdrawals Secretplace $3.00 As of May 10, 2026</td></tr>"
+            + "<tr><td>Deposits</td></tr>" * index
+            + "</table>",
+        )
+        fixtures[mid] = mail
+        bank, kind, key, _ = patterns.identify(mail)
+        keys.append(key)
+        s.store.run("insert or ignore into mail(mid) values(?)", (mid,))
+        s.store.run(
+            "insert into pattern(fingerprint,bank,kind,status,first_seen) values(?,?,?,'investigate',?)",
+            (key, bank, kind, index),
+        )
+        s.store.run(
+            """insert into observation(mid,fingerprint,method,created,differences,external) values(?,?,'model',unixepoch(),'["1.date"]','["count"]')""",
+            (mid, key),
+        )
+    calls = []
+
+    def read(mid):
+        calls.append(mid)
+        return fixtures[mid]
+
+    s.api.read = read
+    guide = c.get(path + keys[0]).json()
+    assert guide["sender"] == fixtures["abc"]["sender"]
+    assert guide["subject"] == fixtures["abc"]["subject"]
+    assert guide["variants"] == 2 and guide["position"] == 1
+    assert guide["rowGoal"] == 25 and guide["required"] == 10
+    assert guide["last"]["reasons"] == [
+        "Template vs. model · date",
+        "Extraction vs. Actual · transaction count",
+    ]
+    assert not calls
+    assert guide["recent"][0]["mid"] == "abc"
+    assert c.get("/api/v1/activity?transaction=1").json()["items"][0]["id"] == "1"
+    assert not c.get("/api/v1/activity?transaction=100").json()["items"]
+    url = path + keys[0] + "/compare"
+    assert (
+        c.post(url, json={}, headers={"origin": "https://other.invalid"}).status_code
+        == 403
+    )
+    result = c.post(url, json={})
+    assert calls == ["abc", "def"]
+    assert [x["structure"]["tr"] for x in result.json()] == [1, 2]
+    assert "Secretplace" not in result.text and "1234" not in result.text
+    fixtures["abc"] = fixtures["def"]
+    assert not c.post(url, json={}).json()[0]["available"]
+    assert not s.api.writes

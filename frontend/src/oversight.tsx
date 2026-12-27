@@ -1,3 +1,4 @@
+import { TemplateGuide } from "./template-guide";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
@@ -345,6 +346,7 @@ type Rule = {
   observations: number;
   failures: number;
   paused: number;
+  direct: boolean;
   category: string;
   account: string;
 };
@@ -389,8 +391,8 @@ export function Automation() {
             </h2>
             {kind === "template" && (
               <p>
-                Pause direct extraction to use the model instead. Resuming still
-                requires an active, validated template.
+                Open a template to see which emails it recognizes and when it
+                uses AI.
               </p>
             )}
             {rows.map((x) => {
@@ -406,37 +408,47 @@ export function Automation() {
                     {x.label || "Unknown merchant"} · {x.key.slice(-6)}
                   </b>
                   {kind === "template" && (
-                    <p>
-                      {x.paused ? "Paused" : x.status} · {x.observations}{" "}
-                      observations · {x.verified} verified · {x.failures}{" "}
-                      failures
-                    </p>
+                    <>
+                      <p>
+                        {x.paused ? "Paused" : x.status} · {x.observations}{" "}
+                        observations · {x.verified} verified · {x.failures}{" "}
+                        failures
+                      </p>
+                      <small>
+                        {x.direct && !x.paused && x.status === "active"
+                          ? "Eligible for direct extraction"
+                          : "AI extraction"}
+                      </small>
+                      <TemplateGuide id={x.key} />
+                    </>
                   )}
                   {kind === "suggestion" && (
                     <p>
                       {data.accounts[x.account]} · {data.categories[x.category]}
                     </p>
                   )}
-                  <button
-                    disabled={save.isPending}
-                    onClick={() => {
-                      if (
-                        confirm("Confirm " + action + " for this Tally rule?")
-                      )
-                        save.mutate({
-                          kind,
-                          key: x.key,
-                          version: x.version,
-                          action,
-                        });
-                    }}
-                  >
-                    {action === "forget"
-                      ? "Forget"
-                      : action === "pause"
-                        ? "Pause"
-                        : "Resume"}
-                  </button>
+                  {(kind !== "template" || x.direct || !!x.paused) && (
+                    <button
+                      disabled={save.isPending}
+                      onClick={() => {
+                        if (
+                          confirm("Confirm " + action + " for this Tally rule?")
+                        )
+                          save.mutate({
+                            kind,
+                            key: x.key,
+                            version: x.version,
+                            action,
+                          });
+                      }}
+                    >
+                      {action === "forget"
+                        ? "Forget"
+                        : action === "pause"
+                          ? "Pause"
+                          : "Resume"}
+                    </button>
+                  )}
                 </div>
               );
             })}

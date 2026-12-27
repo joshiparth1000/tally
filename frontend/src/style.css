@@ -685,3 +685,30 @@ summary {
 .incident p {
   margin-top: 4px;
 }
+.guide {
+  padding-bottom: 16px;
+  font-size: 0.96rem;
+}
+.guide .example {
+  padding: 14px;
+  border-radius: 12px;
+  background: #eff7f4;
+}
+.guide dl > div {
+  display: grid;
+  gap: 2px;
+}
+.guide dt {
+  font-size: 0.88rem;
+  color: #52726a;
+}
+.guide dd {
+  text-align: left;
+}
+.guide progress {
+  width: 100%;
+  accent-color: var(--green);
+}
+.guide .candidate {
+  margin-top: 12px;
+}
