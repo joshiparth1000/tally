@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: frontend
-          image: ghcr.io/joshiparth1000/tally-frontend:sha-60156173486c5b43c0d96f13664ef6818f96ee41@sha256:789ee4b30c7cb19433692934c57e2590301982e4fc7ae02d6fbb7d98492593b1
+          image: ghcr.io/joshiparth1000/tally-frontend:sha-d2bdfa645cd8cf947590dc6cd744a006e048b929@sha256:dc7ac36670b7a477c89e7283c3e22b46919bb7dc75413373c27bbe1b80b4e862
           ports:
             - name: http
               containerPort: 8080
