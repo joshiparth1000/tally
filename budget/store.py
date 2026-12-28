@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS ledger_change(mid TEXT,kind TEXT,stamp REAL,PRIMARY K
 CREATE INDEX IF NOT EXISTS observation_pattern ON observation(fingerprint);
 CREATE INDEX IF NOT EXISTS observation_binding ON observation(binding);
 
+CREATE TABLE IF NOT EXISTS health_hour(stamp INTEGER,metric TEXT,value INTEGER NOT NULL,PRIMARY KEY(stamp,metric));
 CREATE TABLE IF NOT EXISTS trace(stamp REAL,mail_ref TEXT,item INTEGER,entry TEXT);
 CREATE INDEX IF NOT EXISTS trace_mail ON trace(mail_ref,stamp);
 CREATE INDEX IF NOT EXISTS trace_time ON trace(stamp);

@@ -717,3 +717,93 @@ def test_recurring_alert_listing(client):
     assert c.get("/api/v1/exceptions").json()["recurring"] == [
         {"label": "Late payment", "stamp": 1234}
     ]
+
+
+def test_private_history(client):
+    from time import time
+    from types import SimpleNamespace
+
+    from budget.health_history import History, timing
+
+    s, c = client
+    path = "/api/v1/health/trends"
+    assert c.get(path).status_code == 401
+    login(c)
+    assert c.get(path + "?window=365d").status_code == 422
+    for window, n in [("24h", 24), ("7d", 7), ("30d", 30)]:
+        result = c.get(path + "?window=" + window).json()
+        assert len(result["points"]) == n
+        assert (
+            result["totals"]["transactions"] == 1 and "samples" not in result["totals"]
+        )
+    history = History(s.store)
+    for event, fields in [
+        (
+            "request_finished",
+            dict(
+                operation="model.extract",
+                input_tokens=12,
+                output_tokens=34,
+                reported_micros=100,
+            ),
+        ),
+        ("request_failed", dict(operation="gmail.read")),
+        ("request_finished", dict(operation="unknown.private")),
+        ("job_started", dict(retry=True)),
+        ("job_failed", {}),
+        (
+            "receipt_extracted",
+            dict(cost_micros=123, prompt_tokens=30, completion_tokens=5),
+        ),
+    ]:
+        history.handle(
+            SimpleNamespace(
+                created=time(),
+                event=event,
+                fields=dict(fields, merchant="confidential"),
+            )
+        )
+    history.persist()
+    history.persist()
+    data = c.get(path).json()
+    t = data["totals"]
+    assert t["retries"] == t["job_failures"] == t["model_ok"] == t["gmail_failed"] == 1
+    assert (
+        t["input_tokens"] == 12
+        and t["output_tokens"] == 34
+        and t["reported_micros"] == 100
+    )
+    assert t["receipt_micros"] == 123 and t["receipt_tokens"] == 35
+    assert "confidential" not in str(data) and "private" not in str(data)
+    assert timing(list(range(1, 21))) == dict(count=20, mean=10.5, p95=19)
+    s.store.run("update health_hour set stamp=0")
+    history.persist()
+    assert not s.store.run("select * from health_hour where stamp=0")
+
+
+def test_delay_drilldown(client):
+    s, c = client
+    login(c)
+    s.store.run(
+        "update item set state='ready',decision='approved',decided=unixepoch()-1200"
+    )
+    s.store.run("update notice set cleaned=null,sent=unixepoch()-1300")
+    signals = c.get("/api/v1/health").json()["signals"]
+    assert (
+        signals["cleanup_age_seconds"] >= 1200
+        and signals["approval_age_seconds"] >= 1200
+    )
+    path = "/api/v1/activity?"
+    for view in ("delayed", "uncleaned", "reviewed"):
+        assert len(c.get(path + "view=" + view).json()["items"]) == 1
+    assert c.get(path + "start=3&end=1").status_code == 400
+    s.store.run("update item set state='completed',processed=decided+100")
+    s.store.run("update notice set cleaned=unixepoch()-1000")
+    r = c.get("/api/v1/health/trends").json()
+    assert r["timing"]["approval"]["mean"] == 100
+    assert r["timing"]["cleanup"]["p95"] >= 200
+    for p in r["points"]:
+        items = c.get(
+            path + f"start={p['start']}&end={p['end']}&view=processed"
+        ).json()["items"]
+        assert len(items) == p["values"].get("completed", 0)

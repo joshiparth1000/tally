@@ -162,7 +162,7 @@ class Queue:
                 self.active.discard(row["owner"])
 
     def _perform(self, row):
-        with job(row["kind"], self.db.mode):
+        with context(retry=row["attempt"] > 1), job(row["kind"], self.db.mode):
             try:
                 self.execute(row)
             except Exception as exc:

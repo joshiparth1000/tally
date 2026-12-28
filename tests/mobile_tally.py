@@ -224,6 +224,17 @@ def run(engine):
             page.goto(origin + "/?health=1")
             check("text=Scan Gmail", "health")
             assert page.url == origin + "/health"
+            check(".health-bars", "system-health")
+            page.get_by_role("button", name="30d").click()
+            page.wait_for_selector(".health-bars g:nth-child(30)")
+            page.select_option("[aria-label='Chart metric']", "agreement")
+            page.get_by_role("button", name="Previous period").click()
+            page.get_by_role("button", name="24h").click()
+            page.wait_for_selector(".health-bars g:nth-child(24)")
+            page.select_option("[aria-label='Chart metric']", "transactions")
+            page.locator("#processing a[href*='view=processed']").click()
+            page.wait_for_url("**/transactions?view=processed*")
+            page.wait_for_selector("[aria-label='Search transactions']")
             page.goto(origin + "/activity?tab=merchants")
             check("[aria-label='Find a merchant']", "merchants")
             s.api.existing = [

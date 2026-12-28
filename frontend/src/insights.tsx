@@ -1,3 +1,4 @@
+import { Overview, Trends, elapsed, type Snapshot } from "./system-health";
 import { useFilter } from "./return-state";
 import { Exceptions } from "./exceptions";
 import { Compare } from "./oversight";
@@ -50,14 +51,6 @@ export function Evidence({ id }: { id: string }) {
     </section>
   );
 }
-type Service = { name: string; last: number; failed: number };
-type HealthData = {
-  services: Service[];
-  poll: number;
-  queue: { kind: string; n: number }[];
-  failed: { id: number; kind: string; stamp: number; mid: string }[];
-  dry: boolean;
-};
 type Mail = {
   mid: string;
   bank: string;
@@ -66,7 +59,7 @@ type Mail = {
   proof: string;
 };
 export function Health() {
-  const { data, error, refetch } = useData<HealthData>("health");
+  const { data, error, refetch } = useData<Snapshot>("health");
   const [queued, markQueued] = useState<string[]>([]);
   const scan = useMutation({
     onSuccess: () => markQueued([]),
@@ -99,6 +92,9 @@ export function Health() {
   }
   return (
     <div className="stack insight">
+      <Overview data={data} />
+      <Trends data={data} />
+      <h2 id="diagnostics">Diagnostics</h2>
       <Exceptions health />
       <section className="panel stack">
         <h2>Connections</h2>
@@ -134,8 +130,18 @@ export function Health() {
       <section className="panel stack">
         <h2>Processing queue</h2>
         <p>
-          {data.queue.map((j) => j.kind + " · " + j.n).join(", ") ||
-            "Queue empty"}
+          {data.queue
+            .map(
+              (j) =>
+                j.kind +
+                " × " +
+                j.n +
+                " · oldest " +
+                elapsed(j.age) +
+                " · max attempts " +
+                j.attempts,
+            )
+            .join(", ") || "Queue empty"}
         </p>
         <h2>Failed jobs ({data.failed.length})</h2>
         {data.failed.map((j) => (

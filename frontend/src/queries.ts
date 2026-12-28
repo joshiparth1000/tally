@@ -7,7 +7,12 @@ export function useData<T>(path: string, enabled = true) {
     queryKey: ["insights", path],
     queryFn: () => api<T>(path),
     enabled,
-    refetchInterval: path === "exceptions" ? 60000 : false,
+    refetchInterval:
+      path === "exceptions" ||
+      path === "health" ||
+      path.startsWith("health/trends?")
+        ? 60000
+        : false,
     retry: false,
   });
 }

@@ -52,6 +52,21 @@ class Transport:
                 r = self.http.request(method, url, **kw)
                 r.raise_for_status()
                 result = r.json() if r.content else {}
+                if (
+                    operation == "model.extract"
+                    and isinstance(result, dict)
+                    and isinstance(result.get("usage"), dict)
+                ):
+                    usage = result["usage"]
+                    for key, label in (
+                        ("prompt_tokens", "input_tokens"),
+                        ("completion_tokens", "output_tokens"),
+                    ):
+                        if type(usage.get(key)) is int:
+                            fields[label] = usage[key]
+                    cost = usage.get("cost")
+                    if type(cost) in (int, float) and 0 <= cost < 100000:
+                        fields["reported_micros"] = round(cost * 1_000_000)
                 log(
                     "request_finished",
                     **fields,

@@ -99,7 +99,7 @@ class Metrics(logging.Handler):
             if event == "verification" and fields.get("matches", 0) > 1:
                 self.values["duplicate_writes_total"] += 1
 
-    def render(self, db):
+    def snapshot(self, db):
         with self.guard:
             values = dict(self.values)
         values.setdefault("last_poll_seconds", 0)
@@ -140,6 +140,10 @@ class Metrics(logging.Handler):
             f"coalesce((select {sql}),0) as {name}" for name, sql in queries.items()
         )
         values.update(db.run("select " + columns)[0])
+        return values
+
+    def render(self, db):
+        values = self.snapshot(db)
         values.update(template_metrics(db))
         return "".join(f"budget_processor_{k} {v}\n" for k, v in sorted(values.items()))
 

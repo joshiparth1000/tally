@@ -9,6 +9,7 @@ import uvicorn
 
 from .clients import Clients
 from .config import validate
+from .health_history import History
 from .log import Formatter, TraceHandler, configure, exception_fields, log
 from .metrics import metrics
 from .processor import Service
@@ -44,6 +45,21 @@ def make_app(env):
                 cleanup.callback(logger.removeHandler, metrics)
                 logger.addHandler(sink)
                 cleanup.callback(logger.removeHandler, sink)
+                if env.get("TALLY_PASSWORD"):
+                    history = History(store)
+                    cleanup.callback(history.close)
+                    cleanup.callback(history.persist)
+                    logger.addHandler(history)
+                    cleanup.callback(logger.removeHandler, history)
+                    if enabled:
+                        scheduler.add_job(
+                            history.persist,
+                            "interval",
+                            seconds=60,
+                            id="health_history",
+                            coalesce=True,
+                            max_instances=1,
+                        )
                 if enabled:
                     scheduler.start()
                     cleanup.callback(scheduler.shutdown, wait=True)

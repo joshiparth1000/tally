@@ -288,9 +288,20 @@ function Transactions() {
     [cursor, set] = useFilter<number[]>("cursor", []);
   const transaction = params.get("transaction") || "0";
   const merchant = params.get("merchant") || "0";
+  const start = params.get("start") || "0",
+    end = params.get("end") || "0";
   const view = params.get("view") ?? "all";
   const { data, error } = useQuery({
-    queryKey: ["activity", transaction, merchant, q, view, cursor.at(-1)],
+    queryKey: [
+      "activity",
+      transaction,
+      merchant,
+      q,
+      view,
+      start,
+      end,
+      cursor.at(-1),
+    ],
     queryFn: () =>
       api<{ items: Transaction[]; more: boolean }>(
         "activity?" +
@@ -298,6 +309,8 @@ function Transactions() {
             transaction,
             merchant,
             view,
+            start,
+            end,
             q,
             before: String(cursor.at(-1) ?? 0),
           }),
@@ -306,9 +319,24 @@ function Transactions() {
   return (
     <>
       <p>
-        {view === "all"
-          ? "Explore transactions and their processing history."
-          : view + " · last 7 days"}
+        {start !== "0"
+          ? view +
+            " · " +
+            new Date(Number(start) * 1000).toLocaleString("en-US", {
+              timeZone: "America/Phoenix",
+            }) +
+            " – " +
+            new Date(Number(end) * 1000).toLocaleString("en-US", {
+              timeZone: "America/Phoenix",
+            }) +
+            " (Arizona, end exclusive)"
+          : view === "delayed"
+            ? "Approved more than 10 minutes ago"
+            : view === "uncleaned"
+              ? "Review email cleanup overdue"
+              : view === "all"
+                ? "Explore transactions and their processing history."
+                : view + " · last 7 days"}
       </p>
       <div className="bar">
         <label className="search">
@@ -325,9 +353,10 @@ function Transactions() {
             }}
           />
         </label>
-        {(transaction !== "0" || view !== "all" || merchant !== "0") && (
-          <a href="/transactions">Clear filter</a>
-        )}
+        {(start !== "0" ||
+          transaction !== "0" ||
+          view !== "all" ||
+          merchant !== "0") && <a href="/transactions">Clear filter</a>}
       </div>
       <div className="panel">
         {error ? (
@@ -371,7 +400,7 @@ function Home({ d }: { d: Overview }) {
     <>
       <h1>Overview</h1>
       <div className="health">
-        <a href="/health">Integration Health →</a>
+        <a href="/health">System Health →</a>
         {d.alerts.length ? (
           <Notice>Check {d.alerts.join(", ")}.</Notice>
         ) : (

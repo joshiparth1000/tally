@@ -41,7 +41,7 @@ export const groups: { name: string; links: Link[] }[] = [
   {
     name: "System",
     links: [
-      ["/health", "Integration Health", HeartPulse],
+      ["/health", "System Health", HeartPulse],
       ["https://budget.pajos.us", "Open Actual Budget", ExternalLink],
     ],
   },
@@ -65,7 +65,7 @@ export function destination(input: string | null) {
   const clean = new URLSearchParams();
   const fields =
     url === "/transactions"
-      ? ["transaction", "merchant"]
+      ? ["transaction", "merchant", "start", "end"]
       : url === "/review"
         ? ["edit"]
         : [];
@@ -74,7 +74,18 @@ export function destination(input: string | null) {
     if (v && /^[1-9]\d{0,17}$/.test(v)) clean.set(field, v);
   }
   const view = p.get("view");
-  if (url === "/transactions" && (view === "processed" || view === "automatic"))
+  if (
+    url === "/transactions" &&
+    view &&
+    [
+      "processed",
+      "automatic",
+      "reviewed",
+      "failed",
+      "delayed",
+      "uncleaned",
+    ].includes(view)
+  )
     clean.set("view", view);
   if (url === "/reconcile" && p.get("resume") === "1") clean.set("resume", "1");
   return url + (clean.size ? "?" + clean : "");

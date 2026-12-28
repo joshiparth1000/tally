@@ -7,12 +7,14 @@ import time
 from contextlib import closing
 from datetime import date, timedelta
 from itertools import islice
+from typing import Literal
 
 import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from . import forms, patterns, rules
+from .health_history import SERVICES, trends
 from .integrations.litellm import CONTRACT
 from .log import log
 from .metrics import metrics
@@ -171,10 +173,16 @@ def mount(router, s, automatic):
         log("statement_alias_forgotten")
         return {"ok": True}
 
+    @router.get("/health/trends")
+    def history(window: Literal["24h", "7d", "30d"] = "7d"):
+        return trends(store, automatic, window)
+
     @router.get("/health")
     def health():
-        with metrics.guard:
-            v = metrics.values.copy()
+        v = metrics.snapshot(store)
+        agreement = store.run(
+            "select stamp,agreed,compared,attention from tally_agreement"
+        )
         return dict(
             services=[
                 dict(
@@ -182,15 +190,36 @@ def mount(router, s, automatic):
                     last=v.get(key + "_last_success"),
                     failed=v.get(key + "_failure_since"),
                 )
-                for key, name in [
-                    ("gmail", "Gmail"),
-                    ("oauth", "Google authorization"),
-                    ("actual", "Actual Budget"),
-                    ("model", "AI model"),
-                ]
+                for key, name in SERVICES.items()
             ],
             poll=v.get("last_poll_seconds"),
-            queue=store.run("select kind,count(*) n from work group by kind"),
+            now=int(time.time()),
+            agreement=agreement[0] if agreement else None,
+            signals={
+                k: v.get(k, 0)
+                for k in (
+                    "scheduler_enabled",
+                    "queue_depth",
+                    "queue_age_seconds",
+                    "retrying",
+                    "proposal_retries",
+                    "approval_age_seconds",
+                    "cleanup_age_seconds",
+                    "oldest_pending_notice_seconds",
+                    "integrity_failed",
+                    "failed_items",
+                    "patterns_active",
+                    "patterns_suspended",
+                    "patterns_learning",
+                    "patterns_paused",
+                    "templates_awaiting",
+                    "receipt_month_calls",
+                    "receipt_month_micros",
+                )
+            },
+            queue=store.run(
+                "select kind,count(*) n,unixepoch()-min(created) age,max(attempt) attempts from work group by kind order by age desc"
+            ),
             failed=store.run(
                 "select id,kind,stamp,target mid from failed_job order by stamp desc"
             ),

@@ -146,8 +146,19 @@ def daily(s):
     report, _ = analyze(s, None, 0)
     updates = sum(bool(item.get("previous")) for item in report["items"])
     s.store.run(
-        "insert or replace into tally_category_scan values(1,unixepoch(),?,?)",
+        "insert or replace into tally_category_scan(id,stamp,updates,issues) values(1,unixepoch(),?,?)",
         (updates, len(report["issues"])),
+    )
+    s.store.run(
+        "insert or replace into tally_agreement values(1,unixepoch(),?,?,?)",
+        (
+            report["agreement"],
+            report["compared"],
+            sum(
+                not x["kept"] and x["status"] in ("Needs review", "Broken")
+                for x in report["health"]
+            ),
+        ),
     )
     log(
         "category_review_finished",

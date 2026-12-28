@@ -30,6 +30,7 @@ COOKIE = "__Host-tally"
 DAY = 86400
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tally_session(id TEXT PRIMARY KEY, expires INTEGER, idle INTEGER, persist INTEGER);
+CREATE TABLE IF NOT EXISTS tally_agreement(id INTEGER PRIMARY KEY,stamp INTEGER,agreed INTEGER,compared INTEGER,attention INTEGER);
 CREATE TABLE IF NOT EXISTS tally_category_scan(id INTEGER PRIMARY KEY, stamp INTEGER, updates INTEGER, issues INTEGER);
 CREATE TABLE IF NOT EXISTS tally_rule_watch(key TEXT PRIMARY KEY, first_day INTEGER, last_day INTEGER, kept TEXT, until_day INTEGER);
 CREATE TABLE IF NOT EXISTS tally_rule_confirmation(token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
@@ -298,18 +299,40 @@ def mount(app, s, wake):
         before: int = 0,
         merchant: int = 0,
         transaction: int = 0,
-        view: Literal["all", "automatic", "processed"] = "all",
+        view: Literal[
+            "all",
+            "automatic",
+            "processed",
+            "reviewed",
+            "failed",
+            "delayed",
+            "uncleaned",
+        ] = "all",
+        start: int = 0,
+        end: int = 0,
     ):
         if len(q) > 120 or not all(
             0 <= n < 2**63 for n in (before, merchant, transaction)
         ):
             raise HTTPException(400)
+        if (start or end) and not (
+            0 < start < end < 2**63 and end - start <= 31 * 86400
+        ):
+            raise HTTPException(400)
+        done = "i.state='completed'" if start else completed
         clause = {
             "all": "",
-            "processed": f"and {completed}",
-            "automatic": f"and {completed} and {automatic}",
+            "processed": f"and {done}",
+            "automatic": f"and {done} and {automatic}",
+            "reviewed": "and i.decision is not null",
+            "failed": "and i.state='failed'",
+            "delayed": "and i.decision='approved' and i.state in ('ready','failed') and i.decided<unixepoch()-600",
+            "uncleaned": "and i.decided<unixepoch()-900 and exists(select 1 from notice n where n.item=i.id and n.sent is not null and n.cleaned is null)",
         }[view]
         args = (before, before, q.strip())
+        if start:
+            clause += " and m.created>=? and m.created<?"
+            args += (start, end)
         if transaction:
             clause += " and i.id=?"
             args += (transaction,)

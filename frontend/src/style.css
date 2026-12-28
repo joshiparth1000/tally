@@ -867,3 +867,32 @@ summary {
   background: #ffe7e2;
   color: #89291d;
 }
+.health-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.health-links button[aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+}
+.health-links button[aria-pressed] {
+  flex: 1;
+}
+.health-bars {
+  display: block;
+  height: 130px;
+  width: 100%;
+  cursor: pointer;
+}
+.health-alert {
+  color: #814315;
+  background: #fff1cf;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.insight :is(#processing, #intelligence, #diagnostics) {
+  scroll-margin-top: 16px;
+}
