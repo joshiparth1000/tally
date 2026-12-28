@@ -129,6 +129,8 @@ def run(engine):
         errors = []
         page.on("pageerror", errors.append)
 
+        home_bar = {}
+
         def check(selector, name):
             page.wait_for_selector(selector)
             for width in (390, 320, 820, 1280):
@@ -136,6 +138,31 @@ def run(engine):
                 assert page.evaluate(
                     "document.documentElement.scrollWidth<=innerWidth"
                 ), (name, width)
+                if width <= 820 and name in {
+                    "home",
+                    "receipt",
+                    "reconcile",
+                    "comparison",
+                    "edit",
+                }:
+                    bounds = page.locator(".sidebar .nav > *").evaluate_all(
+                        """tabs => tabs.map(tab => {
+                            const {x,width,height} = tab.getBoundingClientRect();
+                            return [x,width,height].map(Math.round);
+                        })"""
+                    )
+                    assert len(bounds) == 5 and all(
+                        abs(w - width / 5) <= 3 for _, w, _ in bounds
+                    ), (name, width, bounds)
+                    if name == "home":
+                        home_bar[width] = bounds
+                    else:
+                        assert bounds == home_bar[width], (
+                            name,
+                            width,
+                            bounds,
+                            home_bar[width],
+                        )
                 if width == 390 and os.environ.get("TALLY_SCREENSHOTS"):
                     page.screenshot(path=f"/tmp/tally-{name}.png")
 
