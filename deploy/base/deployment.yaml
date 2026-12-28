@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: processor
-          image: ghcr.io/joshiparth1000/tally-backend:sha-60156173486c5b43c0d96f13664ef6818f96ee41@sha256:8929372870bc445e1b2a24b3e6075b6f15c9bd700a45648c381d54de5a41d953
+          image: ghcr.io/joshiparth1000/tally-backend:sha-9199bf45b897db76c4d68209891ce9deb9feb6a4@sha256:97d14350bcd157e6935142bdf13a401bf0f653feabe4f8d6e1b7242087119b10
           envFrom:
             - secretRef:
                 name: actual-budget-processor
