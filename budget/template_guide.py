@@ -160,7 +160,7 @@ def guide(store, key):
         (bank, kind),
     )
     recent = store.run(
-        """select i.id,i.mid,i.merchant,json_extract(i.payload,'$.date') day,json_extract(i.payload,'$.amount_cents') amount,o.method from observation o join item i using(mid) where o.fingerprint=? order by i.id desc limit 3""",
+        """select i.id,i.mid,i.merchant,json_extract(i.payload,'$.date') as day,cast(json_extract(i.payload,'$.amount_cents') as bigint) amount,o.method from observation o join item i using(mid) where o.fingerprint=? order by i.id desc limit 3""",
         (key,),
     )
     for item in recent:

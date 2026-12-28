@@ -123,7 +123,10 @@ class Store:
         db.execute(
             "create table if not exists processor_identity(singleton integer primary key check(singleton=1),mode text not null)"
         )
-        db.execute("insert or ignore into processor_identity values(1,?)", (self.mode,))
+        db.execute(
+            "insert into processor_identity values(1,?) on conflict do nothing",
+            (self.mode,),
+        )
         if (
             db.execute(
                 "select mode from processor_identity where singleton=1"
@@ -199,7 +202,7 @@ class Store:
         )
 
     def enqueue(self, mid):
-        self.run("insert or ignore into mail(mid) values(?)", (mid,))
+        self.run("insert into mail(mid) values(?) on conflict do nothing", (mid,))
 
     def queued(self):
         return self.run(
@@ -246,7 +249,7 @@ class Store:
             db.execute("delete from finance_retry where item=?", (item,))
             db.execute("delete from access where item=?", (item,))
             db.execute(
-                "insert or replace into pause values(?,0,(select coalesce(max(id),0) from notice where item=?))",
+                "insert into pause values(?,0,(select coalesce(max(id),0) from notice where item=?)) on conflict(item) do update set until=excluded.until,through=excluded.through",
                 (item, item),
             )
             db.execute(
@@ -269,7 +272,7 @@ class Store:
             if row["state"] in (State.READY, State.FAILED):
                 attempts = db.execute(
                     """insert into finance_retry values(?,1,unixepoch()+30)
-                  on conflict(item) do update set attempts=attempts+1,due=unixepoch()+min(3600,30*(1<<min(attempts,7))) returning attempts""",
+                  on conflict(item) do update set attempts=finance_retry.attempts+1,due=unixepoch()+least(3600,30*(1<<cast(least(finance_retry.attempts,7) as integer))) returning attempts""",
                     (row["id"],),
                 ).fetchone()[0]
         self.event(row["id"], "retry needed", error)
@@ -302,7 +305,7 @@ class Store:
 
     def predict(self, row, verdict, detail):
         self.run(
-            "insert or ignore into prediction values(?,?,?,?,?)",
+            "insert into prediction values(?,?,?,?,?) on conflict do nothing",
             (
                 row["id"],
                 time.time(),
@@ -386,16 +389,28 @@ class Store:
         for row in rows:
             log("completed", **identity(row), cleanup=Cleanup.DONE)
 
+    def check_storage(self):
+        return self.run("pragma quick_check(1)") == [{"quick_check": "ok"}]
+
+    def init_web(self, schema):
+        with closing(self.connect()) as db:
+            db.executescript(schema)
+
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
+        db.create_function(
+            "utc_month", 0, lambda: time.strftime("%Y-%m", time.gmtime())
+        )
+        db.create_function("least", 2, min, deterministic=True)
         db.create_function("mail_reference", 1, ref, deterministic=True)
         db.execute("pragma foreign_keys=ON")
         return db
 
     def run(self, sql, args=()):
         with closing(self.connect()) as db, db:
-            return [dict(row) for row in db.execute(sql, args)]
+            cursor = db.execute(sql, args)
+            return [dict(row) for row in cursor] if cursor.description else []
 
     def rejected_pairs(self):
         return {
@@ -442,12 +457,15 @@ class Store:
 
     def record_layout(self, mid, bank, kind, key, count, now):
         self.run(
-            "insert or ignore into layout_sample values(?,?,?,?,?,?)",
+            "insert into layout_sample values(?,?,?,?,?,?) on conflict do nothing",
             (ref(mid), bank, kind, key, count, now),
         )
 
     def scanned(self, now):
-        self.run("insert or replace into pattern_scan values(1,?)", (now,))
+        self.run(
+            "insert into pattern_scan values(1,?) on conflict(id) do update set stamp=excluded.stamp",
+            (now,),
+        )
 
     def pattern(self, key):
         return next(
@@ -499,12 +517,12 @@ class Store:
             if diff is None:
                 db.execute(
                     """insert into validation_retry values(?,1,unixepoch()+900)
-                  on conflict(mid) do update set attempts=attempts+1,next_check=unixepoch()+min(86400,900*(1<<min(attempts,7)))""",
+                  on conflict(mid) do update set attempts=validation_retry.attempts+1,next_check=unixepoch()+least(86400,900*(1<<cast(least(validation_retry.attempts,7) as integer)))""",
                     (mid,),
                 )
                 return
             db.execute(
-                "insert or replace into validation_retry values(?,0,unixepoch()+86400)",
+                "insert into validation_retry values(?,0,unixepoch()+86400) on conflict(mid) do update set attempts=excluded.attempts,next_check=excluded.next_check",
                 (mid,),
             )
             baseline = json.loads(old["ledger_baseline"] or "{}")
@@ -564,9 +582,9 @@ class Store:
         observations = db.execute(self.TEMPLATE_HISTORY, (key,)).fetchall()
         scores = field_scores(kind, reversed(observations))
         db.executemany(
-            "insert or replace into reliability values(?,?,?,?,?)",
+            "insert into reliability values(?,?,?,?,?) on conflict(fingerprint,field) do update set confirmed=excluded.confirmed,failures=excluded.failures,active=excluded.active",
             [
-                (key, f, x["confirmed"], x["failures"], x["active"])
+                (key, f, x["confirmed"], x["failures"], int(x["active"]))
                 for f, x in scores.items()
             ],
         )
@@ -685,17 +703,17 @@ class Store:
                 raise ValueError("Concurrent state change")
             if deposit_target:
                 db.execute(
-                    "insert or replace into held_deposit values(?,?,?)",
+                    "insert into held_deposit values(?,?,?) on conflict(item) do update set target=excluded.target,due=excluded.due",
                     (row["id"], deposit_target, row["t"]["auto_clear_on"]),
                 )
             db.execute("delete from finance_retry where item=?", (row["id"],))
             if state in (State.VERIFIED, State.DONE):
                 if outcome in (Outcome.CREATED, Outcome.UPDATED, Outcome.SIMULATED):
                     db.execute(
-                        """insert or replace into exemption select scope,unixepoch() from remember_request r where item=?
+                        """insert into exemption select scope,unixepoch() from remember_request r where item=?
                           and not exists(select 1 from item i where json_extract(i.payload,'$.scope')=r.scope and i.decided>unixepoch()-15552000
                             and (i.decision='ignored' or exists(select 1 from audit a where a.item=i.id and a.event='edited')
-                              or exists(select 1 from settlement_change c where c.mid=i.mid)))""",
+                              or exists(select 1 from settlement_change c where c.mid=i.mid))) on conflict(scope) do update set stamp=excluded.stamp""",
                         (row["id"],),
                     )
                 db.execute("delete from remember_request where item=?", (row["id"],))
@@ -808,7 +826,8 @@ class Store:
         )
         if action == "remember":
             db.execute(
-                "insert or replace into remember_request values(?,?)", (item, scope)
+                "insert into remember_request values(?,?) on conflict(item) do update set scope=excluded.scope",
+                (item, scope),
             )
             action = "approved"
         return self.record_decision(db, item, action, now)
@@ -821,4 +840,4 @@ def sign(key, nonce, action):
 
 def trim_learning(db):
     db.execute("""delete from receipt_learning where product in (
-      select product from receipt_learning order by uses desc, streak desc, rowid desc limit -1 offset 5000)""")
+      select product from receipt_learning order by uses desc, streak desc, rowid desc limit 9223372036854775807 offset 5000)""")

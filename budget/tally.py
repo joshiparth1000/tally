@@ -61,8 +61,7 @@ def mount(app, s, wake):
     password = s.api.env.get("TALLY_PASSWORD")
     if not password:
         return
-    with closing(store.connect()) as db:
-        db.executescript(SCHEMA)
+    store.init_web(SCHEMA)
 
     # Kubernetes already provides the shared password. Keep only a keyed
     # verifier here and invalidate every prior session on credential rotation.
@@ -337,11 +336,11 @@ def mount(app, s, wake):
             clause += " and i.id=?"
             args += (transaction,)
         if merchant:
-            clause += " and i.state='completed' and exists(select 1 from item sample where sample.id=? and sample.account is i.account and sample.merchant=i.merchant)"
+            clause += " and i.state='completed' and exists(select 1 from item sample where sample.id=? and sample.account is not distinct from i.account and sample.merchant=i.merchant)"
             args += (merchant,)
         rows = store.run(
             base
-            + """where (?=0 or i.id<?) and instr(lower(coalesce(i.merchant,'')||' '||coalesce(i.outcome,i.state)||' '||coalesce(json_extract(i.payload,'$.date'),'')),lower(?)) """
+            + """where (?=0 or i.id<?) and instr(lower(coalesce(i.merchant,'')||' '||coalesce(i.outcome,i.state)||' '||coalesce(json_extract(i.payload,'$.date'),'')),lower(?))>0 """
             + clause
             + " order by i.id desc limit 51",
             args,

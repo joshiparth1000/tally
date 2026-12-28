@@ -146,11 +146,11 @@ def daily(s):
     report, _ = analyze(s, None, 0)
     updates = sum(bool(item.get("previous")) for item in report["items"])
     s.store.run(
-        "insert or replace into tally_category_scan(id,stamp,updates,issues) values(1,unixepoch(),?,?)",
+        "insert into tally_category_scan(id,stamp,updates,issues) values(1,unixepoch(),?,?) on conflict(id) do update set stamp=excluded.stamp,updates=excluded.updates,issues=excluded.issues",
         (updates, len(report["issues"])),
     )
     s.store.run(
-        "insert or replace into tally_agreement values(1,unixepoch(),?,?,?)",
+        "insert into tally_agreement values(1,unixepoch(),?,?,?) on conflict(id) do update set stamp=excluded.stamp,agreed=excluded.agreed,compared=excluded.compared,attention=excluded.attention",
         (
             report["agreement"],
             report["compared"],
@@ -408,7 +408,7 @@ def mount(router, s, cookie):
                 "delete from tally_rule_confirmation where expires<=unixepoch()"
             )
             if not s.store.run(
-                "insert or ignore into tally_rule_confirmation values(?,?) returning token",
+                "insert into tally_rule_confirmation values(?,?) on conflict do nothing returning token",
                 (body.token, body.expires),
             ):
                 raise HTTPException(

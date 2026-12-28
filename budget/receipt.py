@@ -457,8 +457,8 @@ def learn(db, s, d, *, revision=False):
         db.execute(
             """insert into receipt_learning(product,category,streak,uses,shared) values(?,?,1,1,?)
             on conflict(product) do update set
-            streak=case when category=excluded.category then min(3,streak+?) else 1 end,
-            uses=min(1000000,uses+?), category=excluded.category,shared=excluded.shared""",
+            streak=case when receipt_learning.category=excluded.category then least(3,receipt_learning.streak+?) else 1 end,
+            uses=least(1000000,receipt_learning.uses+?), category=excluded.category,shared=excluded.shared""",
             (key, next(iter(cats)), share.get(key, False), not revision, not revision),
         )
     trim_learning(db)
@@ -596,7 +596,7 @@ def plan(s, p, refs, session):
             409,
         )
         db.execute(
-            "insert or replace into receipt_basket values(?,?,?)",
+            "insert into receipt_basket values(?,?,?) on conflict(target) do update set content=excluded.content,numbered=excluded.numbered",
             (t.id, basket, numbered),
         )
         finish(db, session["id"])
@@ -610,7 +610,10 @@ def plan(s, p, refs, session):
         )
         db.execute("delete from receipt_seen where target=?", (t.id,))
         for key in keys:
-            db.execute("insert or ignore into receipt_seen values(?,?)", (key, t.id))
+            db.execute(
+                "insert into receipt_seen values(?,?) on conflict do nothing",
+                (key, t.id),
+            )
             require(
                 db.execute(
                     "select target from receipt_seen where fingerprint=?", (key,)

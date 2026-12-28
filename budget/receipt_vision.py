@@ -134,7 +134,7 @@ def invoke(s, sid, content, *, correction=False):
             )
             cost = (inputs * 75 + outputs * 450 + 99) // 100
             s.store.run(
-                "insert into receipt_usage values(?,?,1) on conflict(month) do update set micros=micros+excluded.micros,calls=calls+1",
+                "insert into receipt_usage values(?,?,1) on conflict(month) do update set micros=receipt_usage.micros+excluded.micros,calls=receipt_usage.calls+1",
                 (datetime.now(UTC).strftime("%Y-%m"), cost),
             )
             log(

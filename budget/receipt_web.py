@@ -65,7 +65,7 @@ def handle(s, op, data, auth):
     sid = access.digest(auth)
     now = time.time()
     rows = s.store.run(
-        "update receipt_session set expires=min(started+3600,?) where id=? and expires>? returning *",
+        "update receipt_session set expires=least(started+3600,?) where id=? and expires>? returning *",
         (now + 900, sid, now),
     )
     require(rows, EXPIRED, 410)

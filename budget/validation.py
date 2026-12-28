@@ -67,11 +67,12 @@ def adjustments_for(baseline, observed, diff):
 def record_change(db, mid, kinds):
     for kind in kinds:
         db.execute(
-            "insert or ignore into ledger_change values(?,?,unixepoch())", (mid, kind)
+            "insert into ledger_change values(?,?,unixepoch()) on conflict do nothing",
+            (mid, kind),
         )
     if set(kinds) & {"split", "merchant", "amount", "payee"}:
         db.execute(
-            "insert or ignore into settlement_change values(?,?,unixepoch())",
+            "insert into settlement_change values(?,?,unixepoch()) on conflict do nothing",
             (mid, json.dumps(kinds)),
         )
         db.execute(
@@ -96,7 +97,7 @@ def replay(learner):
     for row in store.run(
         """select o.*,p.bank,p.kind from observation o join pattern p using(fingerprint)
         left join json_each(?) v on v.key=p.bank||'/'||p.kind
-        where (validation_version<? or parser_version<coalesce(v.value,1))
+        where (validation_version<? or parser_version<coalesce(cast(v.value as bigint),1))
         and replay_after<=unixepoch() order by o.created limit 50""",
         (versions, POLICY),
     ):

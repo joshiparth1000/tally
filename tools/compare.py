@@ -1,11 +1,8 @@
-"""Offline migration check. No credentials, cluster access or remote side effects."""
+"""Read-only comparison using an offline SQLite file or configured PostgreSQL."""
 
 import argparse
 import json
-import sqlite3
 from collections import Counter, defaultdict
-from contextlib import closing
-from pathlib import Path
 
 FIELDS = (
     "verdict",
@@ -43,14 +40,19 @@ def compare(path, baseline, *, start=None, end=None):
             if not start <= row["observed_at"] < end:
                 continue
         expected[row["mid"], row["index"]].append(row)
-    with closing(
-        sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
-    ) as db:
+    if __name__ == "__main__" and not __package__:
+        import sys
+        from pathlib import Path
+
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from budget.trace import reader
+
+    with reader(path) as db:
         actual = {}
         where = " and m.created>=? and m.created<?" if window else ""
         query = """select i.mid,i.idx,i.payload,p.verdict,i.decision,i.error,i.outcome,o.external,
             (select a.detail from audit a where a.item=i.id and a.event='edited' order by a.id limit 1)
-            from item i join mail m on m.mid=i.mid left join observation o on o.mid=i.mid left join prediction p on i.id=p.item where 1"""
+            from item i join mail m on m.mid=i.mid left join observation o on o.mid=i.mid left join prediction p on i.id=p.item where 1=1"""
         for (
             mid,
             idx,
@@ -78,14 +80,17 @@ def compare(path, baseline, *, start=None, end=None):
                 decision=decision,
                 error=error,
             )
-        if db.execute(
-            "select 1 from sqlite_master where name='validation_event'"
-        ).fetchone():
+        if (
+            path is None
+            or db.execute(
+                "select 1 from sqlite_master where name='validation_event'"
+            ).fetchone()
+        ):
             for row in db.execute(
                 """select o.parser_version,o.validation_version,o.differences,o.external,
                 (select differences from validation_event v where v.mid=o.mid order by id limit 1),
                 (select external from validation_event v where v.mid=o.mid and v.external is not null order by id limit 1)
-                from observation o join mail m using(mid) where 1"""
+                from observation o join mail m using(mid) where 1=1"""
                 + where,
                 bounds,
             ):
@@ -106,7 +111,7 @@ def compare(path, baseline, *, start=None, end=None):
             changes.update(
                 r[0]
                 for r in db.execute(
-                    "select kind from ledger_change join mail m using(mid) where 1"
+                    "select kind from ledger_change join mail m using(mid) where 1=1"
                     + where,
                     bounds,
                 )
@@ -158,7 +163,7 @@ if __name__ == "__main__":
         print(
             json.dumps(
                 compare(
-                    args.database,
+                    None if args.database == "postgres" else args.database,
                     (json.loads(line) for line in source if line.strip()),
                     start=args.start,
                     end=args.end,

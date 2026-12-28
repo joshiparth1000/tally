@@ -7,7 +7,7 @@ from contextlib import closing
 from pathlib import Path
 
 from .log import ref
-from .store import Store
+from .postgres import open_store
 
 
 def retry(store, identifier):
@@ -19,7 +19,7 @@ def retry(store, identifier):
         if not row:
             return False
         db.execute(
-            "insert or ignore into work(kind,target,lane,created,due) values(?,?,?,unixepoch(),unixepoch())",
+            "insert into work(kind,target,lane,created,due) values(?,?,?,unixepoch(),unixepoch()) on conflict do nothing",
             (row["kind"], row["target"], row["lane"]),
         )
         db.execute("delete from failed_job where id=?", (identifier,))
@@ -32,9 +32,9 @@ def main():
     args = parser.parse_args()
     mode = os.environ.get("MODE", "dry-run")
     path = Path(os.environ.get("DATA_DIR", "/data")) / (mode + ".sqlite")
-    if not path.is_file():
+    if os.getenv("DB_ENGINE", "sqlite") == "sqlite" and not path.is_file():
         raise SystemExit("Missing processor database")
-    store = Store(path, mode)
+    store = open_store(os.environ, mode)
     if args.retry is not None:
         print(json.dumps({"id": args.retry, "queued": retry(store, args.retry)}))
     else:

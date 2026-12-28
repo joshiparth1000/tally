@@ -296,7 +296,7 @@ def mount(router, s, automatic):
         with closing(store.connect()) as db, db:
             db.execute("begin immediate")
             if not db.execute(
-                "insert or ignore into mail(mid) values(?)", (data.mid,)
+                "insert into mail(mid) values(?) on conflict do nothing", (data.mid,)
             ).rowcount:
                 raise HTTPException(409, "Already received.")
             store.queue_extraction(db, data.mid)

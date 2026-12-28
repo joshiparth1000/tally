@@ -431,7 +431,7 @@ def mount(router, s):
             elif kind == "template" and action in ("check", "reset"):
                 if action == "reset":
                     db.execute(
-                        "insert or replace into learning_reset values(?,?)",
+                        "insert into learning_reset values(?,?) on conflict(fingerprint) do update set stamp=excluded.stamp",
                         (key, time.time()),
                     )
                 outcome = store.refresh_pattern(db, key)
@@ -447,7 +447,7 @@ def mount(router, s):
                 mid = data.mid
                 if action == "process":
                     if not db.execute(
-                        "insert or ignore into mail(mid) values(?)", (mid,)
+                        "insert into mail(mid) values(?) on conflict do nothing", (mid,)
                     ).rowcount:
                         raise HTTPException(409, "Already received.")
                 elif not store.take_failed_job(db, key, mid):

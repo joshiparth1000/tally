@@ -654,7 +654,7 @@ def test_template_guide(client):
         fixtures[mid] = mail
         bank, kind, key, _ = patterns.identify(mail)
         keys.append(key)
-        s.store.run("insert or ignore into mail(mid) values(?)", (mid,))
+        s.store.run("insert into mail(mid) values(?) on conflict do nothing", (mid,))
         s.store.run(
             "insert into pattern(fingerprint,bank,kind,status,first_seen) values(?,?,?,'investigate',?)",
             (key, bank, kind, index),

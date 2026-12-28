@@ -74,7 +74,7 @@ class History(logging.Handler):
                     )
                     db.executemany(
                         """insert into health_hour values(?,?,?) on conflict(stamp,metric)
-                        do update set value=value+excluded.value""",
+                        do update set value=health_hour.value+excluded.value""",
                         (
                             (stamp, k, v)
                             for stamp, counts in pending.items()

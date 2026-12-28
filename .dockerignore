@@ -2,6 +2,7 @@
 !budget/
 !budget/*.py
 !budget/contract.json
+!budget/postgres.sql
 !uv.lock
 !pyproject.toml
 **/__pycache__

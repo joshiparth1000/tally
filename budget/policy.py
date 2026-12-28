@@ -207,7 +207,7 @@ def enrich(store, parsed, observation, rows, refs):
         ):
             continue
         history = store.run(
-            """select decision,json_extract(payload,'$.amount_cents') amount,exists(select 1 from audit a where a.item=item.id and a.event='edited') or exists(select 1 from settlement_change c where c.mid=item.mid) corrected from item
+            """select decision,cast(json_extract(payload,'$.amount_cents') as bigint) amount,exists(select 1 from audit a where a.item=item.id and a.event='edited') or exists(select 1 from settlement_change c where c.mid=item.mid) corrected from item
           where (decision='ignored' or state in ('verified','completed')) and decided>? and json_extract(payload,'$.scope')=?""",
             (time.time() - 180 * 86400, scope),
         )
@@ -282,7 +282,7 @@ def category(t, refs, api, limits=DEFAULT_LIMITS, *, store=None):
     if store and store.mode == "dry-run" and not uncertain and norm(t["merchant"]):
         suggestions = store.run(
             """select distinct category from correction where learn=1 and account=? and merchant=?
-            and (json_extract(changes,'$.amount')>0)=?""",
+            and (cast(json_extract(changes,'$.amount') as bigint)>0)=(?=1)""",
             (t["account"], norm(t["merchant"]), t["amount_cents"] > 0),
         )
         if len(suggestions) == 1 and suggestions[0]["category"] in cats:

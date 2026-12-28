@@ -76,7 +76,7 @@ def test_hold_in_body(tmp_path):
 def test_failed_remember_never_exempts(tmp_path):
     s = build(tmp_path, True, [dict(TX, requires_review=True)])
     s.store.run(
-        "update item set payload=json_set(payload,'$.scope','sample','$.remember',1)"
+        "update item set payload=json_set(json_set(payload,'$.scope','sample'),'$.remember',1)"
     )
     nonce = s.store.run("select nonce from notice")[0]["nonce"]
     assert s.store.decide(s.key, sign(s.key, nonce, "remember"))

@@ -108,8 +108,8 @@ class Metrics(logging.Handler):
         values["live"] = int(db.mode == "live")
         queries = {
             "suspended_fields": "count(*) from reliability where failures>0",
-            "receipt_month_micros": "sum(micros) from receipt_usage where month=strftime('%Y-%m','now')",
-            "receipt_month_calls": "sum(calls) from receipt_usage where month=strftime('%Y-%m','now')",
+            "receipt_month_micros": "sum(micros) from receipt_usage where month=utc_month()",
+            "receipt_month_calls": "sum(calls) from receipt_usage where month=utc_month()",
             "failed_jobs": "count(*) from failed_job",
             "proposal_retries": "count(*) from proposal where state='queued' and attempts>=5",
             "failed_items": "count(*) from item where state='failed'",

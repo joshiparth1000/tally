@@ -50,7 +50,7 @@ def review_choices(kind, payload, inline):
 
 def offer(store, key, kind, payload):
     store.run(
-        "insert or ignore into proposal(id,kind,payload) values(?,?,?)",
+        "insert into proposal(id,kind,payload) values(?,?,?) on conflict do nothing",
         (key, kind, json.dumps(payload)),
     )
 
@@ -122,7 +122,7 @@ def reserve_delivery(s, group):
             db.execute(
                 """update proposal set state='expired' where state='pending' and kind='schedule'
               and issued<=? and not exists(select 1 from review_form f, json_each(f.members) m
-              where json_extract(m.value,'$[0]')=proposal.id and json_extract(m.value,'$[1]')=proposal.version)""",
+              where json_extract(m.value,'$[0]')=proposal.id and cast(json_extract(m.value,'$[1]') as bigint)=proposal.version)""",
                 (cutoff,),
             )
         rows = db.execute(
@@ -373,12 +373,12 @@ def process(s):
                 p.pop("reason", None)
                 p["label"] += " · Retries exhausted. Verify the result in Actual."
                 s.store.run(
-                    "update proposal set kind='investigate',state=case when json_extract(payload,'$.inline')=1 then 'inline' else 'pending' end,payload=?,issued=null,attempts=attempts+1 where id=?",
+                    "update proposal set kind='investigate',state=case when cast(json_extract(payload,'$.inline') as bigint)=1 then 'inline' else 'pending' end,payload=?,issued=null,attempts=attempts+1 where id=?",
                     (json.dumps(p), row["id"]),
                 )
                 continue
             s.store.run(
-                "update proposal set attempts=attempts+1,due=unixepoch()+min(3600,30*(1<<min(attempts,7))) where id=?",
+                "update proposal set attempts=attempts+1,due=unixepoch()+least(3600,30*(1<<cast(least(attempts,7) as integer))) where id=?",
                 (row["id"],),
             )
             continue
@@ -404,7 +404,7 @@ def process(s):
                 " · Actual changed or may contain a duplicate. Investigate manually."
             )
             s.store.run(
-                "update proposal set kind='investigate',state=case when json_extract(payload,'$.inline')=1 then 'inline' else 'pending' end,payload=?,issued=null where id=?",
+                "update proposal set kind='investigate',state=case when cast(json_extract(payload,'$.inline') as bigint)=1 then 'inline' else 'pending' end,payload=?,issued=null where id=?",
                 (json.dumps(p), row["id"]),
             )
         else:

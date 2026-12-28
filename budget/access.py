@@ -37,7 +37,7 @@ def issue(store, purpose, item=None):
             (now - (store.limits.review_days + 1) * 86400,),
         )
         count, last = db.execute(
-            "select count(*),max(created) from access where purpose=? and item is ? and created>?",
+            "select count(*),max(created) from access where purpose=? and item is not distinct from ? and created>?",
             (purpose, item, now - 3600),
         ).fetchone()
         if count >= 5 or (last and now - last < 60):
@@ -541,7 +541,7 @@ def mount(app, s, wake):
             consume(db, session)
             if binding:
                 db.execute(
-                    "insert or ignore into statement_account values(?,?)",
+                    "insert into statement_account values(?,?) on conflict do nothing",
                     (binding, account),
                 )
                 if (
@@ -555,7 +555,7 @@ def mount(app, s, wake):
             fresh = 0
             for h in hashes:
                 fresh += db.execute(
-                    "insert or ignore into statement_file values(?,?,unixepoch())",
+                    "insert into statement_file values(?,?,unixepoch()) on conflict do nothing",
                     (account, h),
                 ).rowcount
             ids = {key for key, _, _ in proposals}
@@ -599,7 +599,7 @@ def mount(app, s, wake):
                 payload["label"] = account_name + " · " + payload["label"]
                 db.execute(
                     """insert into proposal(id,kind,payload,state) values(?,?,?,'inline')
-                    on conflict(id) do update set kind=excluded.kind,version=version+1,payload=excluded.payload,state='inline',issued=null
+                    on conflict(id) do update set kind=excluded.kind,version=proposal.version+1,payload=excluded.payload,state='inline',issued=null
                     where proposal.state='superseded' or (proposal.decision='alias' and proposal.state='ignored' and json_extract(excluded.payload,'$.alias_payee') is not null) or (proposal.state in ('inline','pending') and proposal.payload!=excluded.payload
                     and (excluded.kind='investigate' or proposal.kind=excluded.kind))""",
                     (key, kind, json.dumps(payload)),

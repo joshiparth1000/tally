@@ -12,16 +12,16 @@ from .config import validate
 from .health_history import History
 from .log import Formatter, TraceHandler, configure, exception_fields, log
 from .metrics import metrics
+from .postgres import Postgres, open_store
 from .processor import Service
 from .scheduler import configure_jobs
-from .store import Store
 from .web import create
 
 
 def make_app(env):
     config = validate(env)
     mode, enabled = config.mode, config.enabled
-    store = Store(config.directory / (mode + ".sqlite"), mode)
+    store = open_store(env, mode)
     http = httpx.Client(timeout=30, trust_env=False)
     try:
         service = Service(store, Clients(env, http), config.key)
@@ -36,6 +36,8 @@ def make_app(env):
         try:
             with ExitStack() as cleanup:
                 cleanup.callback(http.close)
+                if isinstance(store, Postgres):
+                    cleanup.callback(store.close)
                 sink = TraceHandler(store)
                 cleanup.callback(sink.close)
                 sink.setFormatter(Formatter())

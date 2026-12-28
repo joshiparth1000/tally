@@ -4,7 +4,7 @@ import argparse
 import json
 import os
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -15,15 +15,38 @@ def stamp(seconds):
     return datetime.fromtimestamp(seconds, UTC).isoformat() if seconds else None
 
 
+@contextmanager
+def reader(path):
+    if path is not None:
+        with closing(
+            sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+        ) as db:
+            db.row_factory = sqlite3.Row
+            yield db
+    else:
+        from .postgres import Postgres
+
+        with (
+            closing(
+                Postgres(os.environ["TALLY_DATABASE_URL"], os.getenv("MODE", "dry-run"))
+            ) as store,
+            closing(store.connect()) as db,
+        ):
+            db.execute("set transaction read only")
+            yield db
+
+
 def timeline(path, *, item=None, merchant=None, date=None, cents=None):
-    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        db.row_factory = sqlite3.Row
-        traced = db.execute(
-            "select 1 from sqlite_master where type='table' and name='trace'"
-        ).fetchone()
+    with reader(path) as db:
+        traced = (
+            path is None
+            or db.execute(
+                "select 1 from sqlite_master where type='table' and name='trace'"
+            ).fetchone()
+        )
         for row in db.execute(
             """select i.*,m.created,p.verdict,p.stamp,p.detail from item i join mail m using(mid)
-           left join prediction p on p.item=i.id where (? is null or i.id=?) order by i.id""",
+           left join prediction p on p.item=i.id where (cast(? as bigint) is null or i.id=?) order by i.id""",
             (item, item),
         ):
             t = json.loads(row["payload"])
@@ -99,6 +122,8 @@ def main():
     path = Path(os.environ.get("DATA_DIR", "/data")) / (
         os.environ.get("MODE", "dry-run") + ".sqlite"
     )
+    if os.getenv("DB_ENGINE") == "postgres":
+        path = None
     for entry in timeline(path, **args):
         print(json.dumps(entry))
 

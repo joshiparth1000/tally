@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN pip install --no-cache-dir uv==0.10.4 && uv sync --frozen --no-dev --no-cache --python /usr/local/bin/python && mkdir /data && chown 10001:10001 /data
-COPY budget/*.py budget/contract.json ./budget/
+COPY budget/*.py budget/postgres.sql budget/contract.json ./budget/
 COPY budget/integrations/*.py ./budget/integrations/
 COPY budget/receipt_ui/*.js budget/receipt_ui/*.html budget/receipt_ui/*.css ./budget/receipt_ui/
 COPY --from=assets /ui/node_modules/pdfjs-dist/legacy/build/pdf*.min.mjs ./budget/receipt_ui/node_modules/pdfjs-dist/legacy/build/

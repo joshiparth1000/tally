@@ -1,0 +1,35 @@
+abi <abi/3.0>,
+#include <tunables/global>
+
+profile tally-postgres flags=(attach_disconnected,mediate_deleted) {
+  # Only for a single non-root container with a private PID namespace.
+  # Stacked AppArmor labels can prevent exact peer-name matches.
+  signal (receive),
+  signal (send) set=(hup,int,quit,term,usr1,usr2,stop,cont,kill,abrt,pipe,alrm,urg,exists),
+  network unix,
+  network inet stream,
+  network inet6 stream,
+  deny mount,
+  deny umount,
+  deny ptrace,
+  / r,
+  /{bin,sbin,usr,opt,etc,var,run,tmp,lib,lib64}/ r,
+  /etc/** r,
+  /usr/** mr,
+  /lib{,32,64}/** mr,
+  /{,usr/}{bin,sbin}/* ixmr,
+  /usr/local/bin/* ixmr,
+  /usr/lib/postgresql/17/bin/* ixmr,
+  /docker-entrypoint-initdb.d/{,**} r,
+  @{PROC}/** r,
+  /sys/** r,
+  /dev/{null,zero,tty,full} rw,
+  /dev/{random,urandom} r,
+  /dev/pts/* rw,
+  /dev/shm/{,**} rwkm,
+  /tmp/{,**} rwk,
+  /{,var/}run/postgresql/{,**} rwk,
+  /var/lib/postgresql/data/{,**} rwk,
+  /{,var/}run/secrets/** r,
+  /run/tally-tls/** r,
+}

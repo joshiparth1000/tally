@@ -70,7 +70,7 @@ class Queue:
             ):
                 if db.execute("delete from work where owner=?", (owner,)).rowcount:
                     db.execute(
-                        "insert or replace into failed_job(kind,target,lane,stamp,error) values(?,?,?,unixepoch(),?)",
+                        "insert into failed_job(kind,target,lane,stamp,error) values(?,?,?,unixepoch(),?) on conflict(kind,target) do update set lane=excluded.lane,stamp=excluded.stamp,error=excluded.error",
                         (row["kind"], row["target"], row["lane"], error),
                     )
                 return
@@ -199,8 +199,7 @@ class Queue:
         from .metrics import metrics
 
         try:
-            result = self.db.run("pragma quick_check(1)")
-            self.integrity_ok = result == [{"quick_check": "ok"}]
+            self.integrity_ok = self.db.check_storage()
             metrics.integrity(self.integrity_ok)
             if not self.integrity_ok:
                 return

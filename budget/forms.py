@@ -124,8 +124,8 @@ def pending(db, members, *, inline=False):
         r["id"]: r
         for r in db.execute(
             """select p.* from json_each(?) m join proposal p
-    on p.id=json_extract(m.value,'$[0]') and p.version=json_extract(m.value,'$[1]')
-    and p.kind=json_extract(m.value,'$[2]') where p.state=? and p.due<=? and (? or p.issued is not null) order by m.key""",
+    on p.id=json_extract(m.value,'$[0]') and p.version=cast(json_extract(m.value,'$[1]') as bigint)
+    and p.kind=json_extract(m.value,'$[2]') where p.state=? and p.due<=? and (?=1 or p.issued is not null) order by cast(m.key as integer)""",
             (members, "inline" if inline else "pending", now, inline),
         )
     }
@@ -597,14 +597,15 @@ def save(s, data, wake):
                 )
         if learned:
             db.executemany(
-                "insert or replace into statement_alias values(?,?)", learned.items()
+                "insert into statement_alias values(?,?) on conflict(source) do update set payee=excluded.payee",
+                learned.items(),
             )
             db.executemany(
-                "insert or replace into statement_alias_label values(?,?,?)",
+                "insert into statement_alias_label values(?,?,?) on conflict(source) do update set account=excluded.account,merchant=excluded.merchant",
                 [(k, *v) for k, v in labels.items()],
             )
             db.execute(
-                "delete from statement_alias where rowid in (select rowid from statement_alias order by rowid desc limit -1 offset 2000)"
+                "delete from statement_alias where rowid in (select rowid from statement_alias order by rowid desc limit 9223372036854775807 offset 2000)"
             )
         discard_rows(db, discarded)
         for row, action in selected:
