@@ -5,6 +5,7 @@ from pathlib import Path
 import httpx
 import jsonschema
 
+from ..advice import Advice, InvalidAdvice
 from ..log import elapsed, log
 from .http import Transport
 
@@ -206,7 +207,7 @@ Email body:
         """Only controlled vocabulary, counts and permitted decisions leave Tally."""
         payload = {
             "response_format": {"type": "json_object"},
-            "max_tokens": 300,
+            "max_tokens": 1000,
             "messages": [
                 {
                     "role": "system",
@@ -223,18 +224,50 @@ Email body:
         ):
             if not model:
                 continue
+            fields = dict(model=model, finish_reason=None)
             try:
                 answer = self.request(
                     "POST",
                     self.env["LITELLM_URL"].rstrip("/") + "/chat/completions",
                     headers={"Authorization": "Bearer " + self.env["LITELLM_KEY"]},
                     json=dict(payload, model=model),
-                    timeout=12,
+                    timeout=30,
                 )
-                return json.loads(answer["choices"][0]["message"]["content"])
+                choice = answer["choices"][0]
+                finish = choice.get("finish_reason")
+                fields["finish_reason"] = (
+                    finish
+                    if finish
+                    in ("stop", "length", "content_filter", "tool_calls", None)
+                    else "other"
+                )
+                if finish == "length":
+                    raise InvalidAdvice("token_limit")
+                result = Advice.checked(
+                    json.loads(choice["message"]["content"]), evidence["options"]
+                )
+                log("exception_advice_validated", **fields)
+                return result
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code in (401, 403, 429):
+                status = exc.response.status_code
+                log(
+                    "exception_advice_failed",
+                    **fields,
+                    status=status,
+                    error=type(exc).__name__,
+                )
+                if status in (401, 403, 429):
                     raise
-            except (httpx.TransportError, ValueError, KeyError, IndexError, TypeError):
-                continue
+            except (
+                httpx.TransportError,
+                ValueError,
+                KeyError,
+                IndexError,
+                TypeError,
+                AttributeError,
+            ) as exc:
+                reason = (
+                    str(exc) if isinstance(exc, InvalidAdvice) else type(exc).__name__
+                )
+                log("exception_advice_failed", **fields, error=reason)
         raise ValueError("Explanation unavailable")

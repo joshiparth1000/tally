@@ -312,14 +312,17 @@ def run(engine):
                 "insert into pattern(fingerprint,bank,kind,status,verified,observations,failures) values('sample','chase','purchase','investigate',0,2,1)"
             )
             page.goto(origin + "/inbox")
+            s.api.explain_exception = lambda evidence: {}
+            check("text=Analyze & review", "exceptions")
+            page.click("text=Analyze & review")
+            check("text=Retry AI analysis", "retry-analysis")
             s.api.explain_exception = lambda evidence: dict(
                 explanation="Validation has too little evidence.",
                 reason="Wait for independent confirmation.",
                 action="monitor",
                 confidence="medium",
             )
-            check("text=Analyze & review", "exceptions")
-            page.click("text=Analyze & review")
+            page.get_by_role("button", name="Retry AI analysis").click()
             check("text=AI suggestion", "analysis")
             page.get_by_role("button", name="Keep learning automatically").click()
             page.wait_for_selector("text=Monitoring continues")

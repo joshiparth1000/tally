@@ -807,3 +807,81 @@ def test_delay_drilldown(client):
             path + f"start={p['start']}&end={p['end']}&view=processed"
         ).json()["items"]
         assert len(items) == p["values"].get("completed", 0)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "token_limit",
+        "invalid_schema",
+        "disallowed_action",
+        "unsafe_text",
+        "JSONDecodeError",
+        "ReadTimeout",
+    ],
+)
+def test_advice_retry_limits_and_safe_logs(client, caplog, failure):
+    import json
+
+    import httpx
+
+    from budget.exceptions import advise
+    from budget.integrations.litellm import LiteLLM
+
+    s, _ = client
+    facts = {"options": ["monitor"]}
+    good = dict(
+        action="monitor",
+        reason="Wait for more evidence.",
+        explanation="A difference was observed.",
+        confidence="low",
+    )
+    calls = []
+
+    def reply(request):
+        body = json.loads(request.content)
+        assert body["max_tokens"] == 1000
+        assert request.extensions["timeout"]["read"] == 30
+        calls.append(body["model"])
+        if len(calls) == 1:
+            if failure == "ReadTimeout":
+                raise httpx.ReadTimeout("private content")
+            assert advise(s, facts) is None
+            data = {
+                "invalid_schema": {},
+                "disallowed_action": dict(good, action="remove"),
+                "unsafe_text": dict(good, reason="private content www.example.com"),
+            }.get(failure, good)
+            content = (
+                "private content" if failure == "JSONDecodeError" else json.dumps(data)
+            )
+        elif len(calls) == 2:
+            raise httpx.ReadTimeout("private content")
+        else:
+            content = json.dumps(good)
+        finish = "length" if len(calls) == 1 and failure == "token_limit" else "stop"
+        return httpx.Response(
+            200,
+            json={
+                "choices": [dict(message=dict(content=content), finish_reason=finish)]
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(reply)) as http:
+        s.api.explain_exception = LiteLLM(
+            {"LITELLM_URL": "https://test.invalid", "LITELLM_KEY": "fake"}, http
+        ).explain_exception
+        assert advise(s, facts) is None
+        assert advise(s, facts) == good
+        assert advise(s, facts) == good
+    assert calls == ["nemotron-super", "gemini-flash-lite", "nemotron-super"]
+    errors = [
+        r.fields
+        for r in caplog.records
+        if getattr(r, "event", "") == "exception_advice_failed"
+    ]
+    assert errors[0]["error"] == failure and errors[0]["model"] == calls[0]
+    if failure == "token_limit":
+        assert errors[0]["finish_reason"] == "length"
+    assert errors[1]["error"] == "ReadTimeout"
+    assert "private content" not in str(errors)

@@ -152,10 +152,17 @@ function CaseCard({
               <p>{d.advice.reason}</p>
             </div>
           ) : (
-            <p role="status">
+            <div role="status">
               AI advice is unavailable. The cautious choice is “
               {title[d.fallback]}” while you verify the evidence.
-            </p>
+              <button
+                type="button"
+                disabled={submit.isPending}
+                onClick={() => analyze.mutate()}
+              >
+                Retry AI analysis
+              </button>
+            </div>
           )}
           <fieldset className="stack">
             <legend>Choose an action</legend>

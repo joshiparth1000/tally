@@ -129,7 +129,18 @@ export function HealthList({
                       {act.data.advice.explanation} {act.data.advice.reason}
                     </>
                   ) : (
-                    "AI unavailable. Use the evidence above."
+                    <>
+                      AI unavailable. Use the evidence above.
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() =>
+                          act.mutate({ confirm: "explain", token: r.explain! })
+                        }
+                      >
+                        Retry AI analysis
+                      </button>
+                    </>
                   )}
                 </p>
               ) : (

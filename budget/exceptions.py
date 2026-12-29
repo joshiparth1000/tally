@@ -7,13 +7,13 @@ from collections import Counter
 from contextlib import closing
 from datetime import datetime, timedelta
 from itertools import islice
-from typing import Literal
 
 import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from . import patterns
+from .advice import Advice
 from .learning import DIRECT_KINDS
 from .log import log, ref
 
@@ -43,13 +43,6 @@ class Case(BaseModel):
 class Decision(Case):
     action: str
     mid: str = Field(default="", max_length=64)
-
-
-class Advice(BaseModel):
-    explanation: str = Field(min_length=8, max_length=370)
-    reason: str = Field(min_length=8, max_length=370)
-    action: str
-    confidence: Literal["low", "medium", "high"]
 
 
 def active(db):
@@ -331,13 +324,11 @@ def advise(s, facts):
         ).fetchone()
         if old:
             return json.loads(old[0]) if old[0] else None
-        db.execute("insert into exception_cache values(?,null,unixepoch()+300)", (key,))
+        # Match the exact lease so a stale caller cannot clear a newer attempt.
+        lease = time.time() + 300
+        db.execute("insert into exception_cache values(?,null,?)", (key, lease))
     try:
-        result = Advice.model_validate(s.api.explain_exception(facts))
-        if result.action not in facts["options"] or re.search(
-            r"https?://|www[.]|@|\d{6,}", result.reason + result.explanation, re.I
-        ):
-            raise ValueError
+        result = Advice.checked(s.api.explain_exception(facts), facts["options"])
     except (
         ValueError,
         KeyError,
@@ -347,11 +338,15 @@ def advise(s, facts):
         httpx.HTTPError,
         OSError,
     ) as exc:
+        store.run(
+            "delete from exception_cache where key=? and expires=? and answer is null",
+            (key, lease),
+        )
         log("exception_advice_unavailable", error=type(exc).__name__)
         return None
     store.run(
-        "update exception_cache set answer=?,expires=unixepoch()+604800 where key=?",
-        (result.model_dump_json(), key),
+        "update exception_cache set answer=?,expires=unixepoch()+604800 where key=? and expires=? and answer is null",
+        (result.model_dump_json(), key, lease),
     )
     return result.model_dump()
 
