@@ -26,11 +26,16 @@ spec:
           type: RuntimeDefault
       containers:
         - name: processor
-          image: ghcr.io/joshiparth1000/tally-backend:sha-9199bf45b897db76c4d68209891ce9deb9feb6a4@sha256:97d14350bcd157e6935142bdf13a401bf0f653feabe4f8d6e1b7242087119b10
+          image: ghcr.io/joshiparth1000/tally-backend:sha-35fc4998965e8d21241ce9e674a220e56d5128b7@sha256:d01fd2bf98a183a5cd1571e0a631092d198199bd96954d7d19e9604bc3ba6dea
           envFrom:
             - secretRef:
                 name: actual-budget-processor
           env:
+            - name: DB_ENGINE
+              value: postgres
+            - name: TALLY_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: tally-postgres-client, key: url}
             - name: ACTUAL_KEY
               valueFrom:
                 secretKeyRef:
@@ -83,23 +88,15 @@ spec:
               cpu: 500m
               memory: 512Mi
           volumeMounts:
-            - name: data
-              mountPath: /data
+            - name: database-ca
+              mountPath: /run/tally-db
+              readOnly: true
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: actual-budget-processor
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  namespace: automation
-  name: actual-budget-processor
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 1Gi
+        - name: database-ca
+          secret:
+            secretName: tally-postgres-client
+            items:
+              - {key: ca, path: ca.crt}
 ---
 apiVersion: v1
 kind: Service

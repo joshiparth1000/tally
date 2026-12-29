@@ -19,3 +19,11 @@ helm upgrade --install tally-postgres deploy/postgresql -n automation --wait
 ```
 
 This creates infrastructure only. Use a separate restricted role for the application with sslmode=verify-full and the trusted certificate. Never expose the admin or TLS private key to Tally. Keep the old database until an offline migration, restore rehearsal and data comparison have passed. A retained claim is not a backup.
+
+## Backend connection and recovery
+
+The backend overlay reads url and ca from the tally-postgres-client Secret. The URL must use sslmode=verify-full and sslrootcert=/run/tally-db/ca.crt. The deployed database is tally. The tally_app role has a database-specific search_path of processor. Grant USAGE on that schema, SELECT and DML on its application tables, SELECT only on processor_identity and tally_schema, and USAGE and SELECT on sequences. Do not grant schema creation, role administration or access to staging copies.
+
+Run the offline importer only with all SQLite writers stopped, a verified self-contained dry-run SQLite file and an empty dedicated target schema. Set TALLY_MIGRATION_URL privately for the migration owner with the target search_path. Run `python -m budget.pg_migrate /private/snapshot.sqlite` and repeat with `--verify` before starting any workers. Check that the application role resolves the same schema. Verify the source backup independently and keep its recovery key separate.
+
+After the first PostgreSQL write, the SQLite copy is historical. Never simply restart the old deployment. Stop writers, capture a fresh PostgreSQL backup including sequences and role settings, reconcile all later decisions and external actions, then validate the restored database before starting one worker. Test restores in isolation.
